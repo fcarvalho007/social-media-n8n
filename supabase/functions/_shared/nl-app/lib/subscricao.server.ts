@@ -8,6 +8,7 @@ import { Buffer } from "node:buffer";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cancelarNaEgoi, reactivarNaEgoi } from "../../newsletter-engine/subscricao-egoi.server.ts";
+import { cancelarNaBrevo, subscreverNaBrevo } from "../../newsletter-engine/brevo.server.ts";
 
 export type Accao = "cancelar" | "pausar" | "mensal" | "reverter";
 export type AccaoRegisto = "cancelado" | "pausado" | "mensal" | "reactivado" | "revertido";
@@ -87,14 +88,17 @@ async function admin() {
   return supabaseAdmin;
 }
 
-async function listasReais(): Promise<Array<{ id: string; nome: string; egoi_lista_id: string }>> {
+async function listasReais(): Promise<Array<{ id: string; nome: string; egoi_lista_id: string; fornecedor: "egoi" | "brevo" }>> {
   const db = await admin();
   const { data } = await db
     .from("nl_egoi_listas")
-    .select("id, nome, egoi_lista_id, tipo, activa")
+    .select("id, nome, egoi_lista_id, tipo, activa, fornecedor")
     .eq("tipo", "real")
     .eq("activa", true);
-  return (data ?? []).map((l) => ({ id: l.id, nome: l.nome, egoi_lista_id: l.egoi_lista_id }));
+  return (data ?? []).map((l) => ({
+    id: l.id, nome: l.nome, egoi_lista_id: l.egoi_lista_id,
+    fornecedor: (l as { fornecedor?: string | null }).fornecedor === "brevo" ? "brevo" as const : "egoi" as const,
+  }));
 }
 
 async function chaveEgoi(): Promise<string | null> {
@@ -167,12 +171,24 @@ async function aplicarNaEgoi(
   email: string,
   operacao: "cancelar" | "reactivar",
 ): Promise<{ algumaOk: boolean; detalhe: Record<string, unknown> }> {
-  const apiKey = await chaveEgoi();
-  if (!apiKey) return { algumaOk: false, detalhe: { erro: "EGOI_API_KEY em falta" } };
-
-  const listas = await listasReais();
+  const todas = await listasReais();
   const detalhe: Record<string, unknown> = {};
   let algumaOk = false;
+
+  // Brevo: o mesmo pedido fica reflectido na lista Brevo, para os dois
+  // serviços nunca divergirem nos consentimentos.
+  const brevo = todas.filter((l) => l.fornecedor === "brevo");
+  if (brevo.length) {
+    const ids = brevo.map((l) => Number(l.egoi_lista_id)).filter((n) => Number.isInteger(n) && n > 0);
+    const r = operacao === "cancelar" ? await cancelarNaBrevo(email) : await subscreverNaBrevo(email, ids);
+    detalhe.Brevo = r.ok ? { ok: true } : { ok: false, erro: r.mensagem };
+    if (r.ok) algumaOk = true;
+  }
+
+  const apiKey = await chaveEgoi();
+  if (!apiKey) return { algumaOk, detalhe: { ...detalhe, erro: "EGOI_API_KEY em falta" } };
+
+  const listas = todas.filter((l) => l.fornecedor === "egoi");
   for (const lista of listas) {
     const r = operacao === "cancelar"
       ? await cancelarNaEgoi(apiKey, lista.egoi_lista_id, email)

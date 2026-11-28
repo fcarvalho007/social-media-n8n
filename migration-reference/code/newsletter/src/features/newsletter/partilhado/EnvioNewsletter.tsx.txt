@@ -133,7 +133,15 @@ export function EnvioNewsletter({
     }
   }, [aberto, reset]);
 
-  const activas = listas.filter((l) => l.activa);
+  const [fornecedor, setFornecedor] = useState<"egoi" | "brevo">("egoi");
+  const temBrevo = listas.some((l) => l.activa && l.fornecedor === "brevo");
+  // Cada envio usa um só serviço: as listas mostradas são as desse serviço.
+  const activas = listas.filter((l) => l.activa && (l.fornecedor ?? "egoi") === fornecedor);
+  const escolherFornecedor = (f: "egoi" | "brevo") => {
+    if (f === fornecedor) return;
+    setFornecedor(f);
+    setListasSel([]);
+  };
   const escolhidas = activas.filter((l) => listasSel.includes(l.id));
   const isReal = escolhidas.some((l) => l.tipo === "real");
   const numOk = !isReal || confirmNumero.trim() === String(numero);
@@ -356,9 +364,34 @@ export function EnvioNewsletter({
         )}
 
         <section>
+          <p className="mb-2 text-[12px] font-bold text-muted-foreground">Serviço de envio</p>
+          <div role="radiogroup" aria-label="Serviço de envio" className="inline-flex rounded-lg border border-border bg-card p-0.5">
+            {(["egoi", "brevo"] as const).map((f) => {
+              const indisponivel = f === "brevo" && !temBrevo;
+              return (
+                <button
+                  key={f} type="button" role="radio" aria-checked={fornecedor === f}
+                  disabled={emCurso || indisponivel}
+                  title={indisponivel ? "Adiciona uma lista Brevo em Definições para a usar" : undefined}
+                  onClick={() => escolherFornecedor(f)}
+                  className={`rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                    fornecedor === f ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted/50"
+                  }`}
+                >
+                  {f === "brevo" ? "Brevo" : "E-goi"}
+                </button>
+              );
+            })}
+          </div>
+          {!temBrevo && (
+            <p className="mt-1 text-[11.5px] text-muted-foreground">A Brevo fica disponível quando houver uma lista Brevo activa em Definições.</p>
+          )}
+        </section>
+
+        <section>
           <p className="mb-2 text-[12px] font-bold text-muted-foreground">Listas de destino</p>
           {activas.length === 0 && (
-            <p className="text-[13px] text-muted-foreground">Não há listas activas. Configura-as em Definições.</p>
+            <p className="text-[13px] text-muted-foreground">Não há listas activas {fornecedor === "brevo" ? "da Brevo" : "da E-goi"}. Configura-as em Definições.</p>
           )}
           <div className="grid gap-2 sm:grid-cols-2">
             {activas.map((l) => {

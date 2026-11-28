@@ -1,5 +1,16 @@
 # Roadmap
 
+## Envio pela Brevo, em alternativa ao E-goi — 28/11/2026
+- [x] Ligar a Brevo (ligação segura); remetente verificado frederico.carvalho@digitalfc.pt; plano Starter
+- [x] Escolha «Serviço de envio» (E-goi/Brevo) na janela de envio; listas Brevo em Definições
+- [x] Motor: criar/actualizar/disparar/estado pela Brevo; só «sent» conta como enviada; reconciliação por serviço
+- [x] Cancelamentos e reactivações reflectidos também na Brevo
+- [ ] Importação inicial: exportar do E-goi os contactos activos com consentimento e importar numa lista Brevo nova — aguarda o proprietário
+- [ ] Aplicar supabase/pendente/brevo_fornecedor_listas.sql e instalar funções nl-* — aguarda autorização
+- [ ] Cópia automática das novas subscrições E-goi → Brevo e webhook de cancelamentos da Brevo — depois da instalação
+- [ ] Mostrar na janela de envio o número de contactos da lista Brevo
+- [ ] Primeiro envio de teste para um único email — aguarda autorização
+
 ## Envio: o que falta, atalhos e «Enviar mesmo assim» — 27/11/2026
 
 - [x] Lista do que falta agrupada por Destaque, em linguagem simples, com atalho para o painel de Briefs na peça certa

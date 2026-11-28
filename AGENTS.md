@@ -31,3 +31,5 @@
 - Owner instruction, 2026-10-19: develop and test locally on a separate branch until explicitly asked to integrate again. Do not push to the Lovable-synchronised branch, deploy, publish or spend Lovable development credits. Keep the pending integration and validation list current; dependency questions may be investigated when necessary.
 
 - Social external writes use durable social_publicacoes reservations before the provider call; do not expire uncertain attempts, fall back to another transport, or bypass 409 with invisible characters. Getlate owns its schedules; send-scheduled-posts is retired (410). incoming requires the existing N8N server secret plus explicit ownership; callback only records authenticated rejections.
+
+- Newsletter delivery provider is chosen per list (nl_egoi_listas.fornecedor) and routed through newsletter-engine/fornecedor-envio.server; Brevo goes only via the connector gateway server-side and only "sent" counts as delivered, keeping one send pipeline for both services.

@@ -267,18 +267,20 @@ function ListaEgoiItem({
   lista: ListaEgoi;
   expandido: boolean;
   onToggleExpand: () => void;
-  onActualizar: (campos: Partial<Pick<ListaEgoi, "nome" | "egoi_lista_id" | "tipo" | "activa" | "ordem">>) => Promise<void>;
+  onActualizar: (campos: Partial<Pick<ListaEgoi, "nome" | "egoi_lista_id" | "tipo" | "activa" | "ordem" | "fornecedor">>) => Promise<void>;
   onApagar: () => void;
 }) {
   const [nome, setNome] = useState(lista.nome);
   const [egoiId, setEgoiId] = useState(lista.egoi_lista_id);
   const [tipo, setTipo] = useState<"teste" | "real">(lista.tipo);
+  const [fornecedor, setFornecedor] = useState<"egoi" | "brevo">(lista.fornecedor ?? "egoi");
 
   useEffect(() => {
     setNome(lista.nome);
     setEgoiId(lista.egoi_lista_id);
     setTipo(lista.tipo);
-  }, [lista.id, lista.nome, lista.egoi_lista_id, lista.tipo]);
+    setFornecedor(lista.fornecedor ?? "egoi");
+  }, [lista.id, lista.nome, lista.egoi_lista_id, lista.tipo, lista.fornecedor]);
 
   const nomeAS = useAutoSave(nome, async (v) => {
     if ((v ?? "").trim() && v !== lista.nome) await onActualizar({ nome: v.trim() });
@@ -288,6 +290,9 @@ function ListaEgoiItem({
   });
   const tipoAS = useAutoSave(tipo, async (v) => {
     if (v !== lista.tipo) await onActualizar({ tipo: v });
+  });
+  const fornecedorAS = useAutoSave(fornecedor, async (v) => {
+    if (v !== (lista.fornecedor ?? "egoi")) await onActualizar({ fornecedor: v });
   });
 
   const tipoInfo = lista.tipo === "real"
@@ -303,6 +308,9 @@ function ListaEgoiItem({
           style={{ background: tipoInfo.bg, color: tipoInfo.fg }}
         >
           {tipoInfo.txt}
+        </span>
+        <span className={`${TIPO.help} shrink-0 font-semibold`} style={{ color: T.muted }}>
+          {lista.fornecedor === "brevo" ? "Brevo" : "E-goi"}
         </span>
         <p className="text-[15px] font-semibold truncate flex-1 min-w-0" style={{ color: T.ink }}>
           {lista.nome || <span style={{ color: T.faint }}>Sem nome</span>}
@@ -338,7 +346,7 @@ function ListaEgoiItem({
       {/* Expandido — formulário completo com autosave */}
       {expandido && (
         <div
-          className="grid grid-cols-1 sm:grid-cols-[1fr,140px,110px,auto] gap-3 items-end px-3.5 pb-3.5 pt-1"
+          className="grid grid-cols-1 sm:grid-cols-[1fr,110px,140px,110px,auto] gap-3 items-end px-3.5 pb-3.5 pt-1"
           style={{ borderTop: `1px dashed ${T.line}` }}
         >
           <div>
@@ -352,7 +360,20 @@ function ListaEgoiItem({
           </div>
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className={TIPO.label} style={{ color: T.muted }}>ID E-goi</label>
+              <label className={TIPO.label} style={{ color: T.muted }}>Serviço</label>
+              <SavedTick s={fornecedorAS.estado} err={fornecedorAS.err} />
+            </div>
+            <select value={fornecedor} onChange={(e) => setFornecedor(e.target.value as "egoi" | "brevo")}
+              aria-label="Serviço de envio"
+              className="w-full text-[15px] rounded-lg px-2 py-2"
+              style={{ border: `1px solid ${T.line}`, background: T.card, color: T.ink }}>
+              <option value="egoi">E-goi</option>
+              <option value="brevo">Brevo</option>
+            </select>
+          </div>
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className={TIPO.label} style={{ color: T.muted }}>{fornecedor === "brevo" ? "ID da lista Brevo" : "ID E-goi"}</label>
               <SavedTick s={egoiIdAS.estado} err={egoiIdAS.err} vazio={!egoiId.trim()} />
             </div>
             <input type="text" value={egoiId} onChange={(e) => setEgoiId(e.target.value)}
@@ -488,7 +509,7 @@ function DefinicoesPage() {
     onError: (e: Error) => setMsgEgoi({ tipo: "erro", texto: e.message }),
   });
   const actualizarListaM = useMutation({
-    mutationFn: (v: { id: string; campos: Partial<Pick<ListaEgoi, "nome" | "egoi_lista_id" | "tipo" | "activa" | "ordem">> }) => actualizarListaEgoi(v.id, v.campos),
+    mutationFn: (v: { id: string; campos: Partial<Pick<ListaEgoi, "nome" | "egoi_lista_id" | "tipo" | "activa" | "ordem" | "fornecedor">> }) => actualizarListaEgoi(v.id, v.campos),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["egoi-listas"] }),
     onError: (e: Error) => setMsgEgoi({ tipo: "erro", texto: e.message }),
   });
@@ -876,7 +897,7 @@ function DefinicoesPage() {
 
           <div className="mt-2 mb-3 flex items-center justify-between gap-3">
             <div>
-              <p className={TIPO.label} style={{ color: T.muted }}>Listas E-goi</p>
+              <p className={TIPO.label} style={{ color: T.muted }}>Listas de envio (E-goi e Brevo)</p>
               <p className={TIPO.help} style={{ color: T.muted }}>
                 Teste disponível a todos; Real só o admin pode disparar. Clica no lápis para editar.
               </p>

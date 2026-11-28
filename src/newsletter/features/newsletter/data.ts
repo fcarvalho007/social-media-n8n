@@ -1053,30 +1053,32 @@ export interface ListaEgoi {
   tipo: "teste" | "real";
   activa: boolean;
   ordem: number;
+  /** Serviço que envia para esta lista; o ID guardado é o da lista nesse serviço. */
+  fornecedor: "egoi" | "brevo";
 }
 
 export async function listarListasEgoi(): Promise<ListaEgoi[]> {
   const { data, error } = await supabase
     .from("nl_egoi_listas")
-    .select("id, nome, egoi_lista_id, tipo, activa, ordem")
+    .select("id, nome, egoi_lista_id, tipo, activa, ordem, fornecedor")
     .order("tipo", { ascending: true })
     .order("ordem", { ascending: true })
     .order("created_at", { ascending: true });
   if (error) throw error;
-  return (data ?? []) as ListaEgoi[];
+  return (data ?? []) as unknown as ListaEgoi[];
 }
 
-export async function criarListaEgoi(v: { nome: string; egoi_lista_id: string; tipo: "teste" | "real"; activa?: boolean; ordem?: number }): Promise<ListaEgoi> {
+export async function criarListaEgoi(v: { nome: string; egoi_lista_id: string; tipo: "teste" | "real"; activa?: boolean; ordem?: number; fornecedor?: "egoi" | "brevo" }): Promise<ListaEgoi> {
   const { data, error } = await supabase
     .from("nl_egoi_listas")
-    .insert({ nome: v.nome, egoi_lista_id: v.egoi_lista_id, tipo: v.tipo, activa: v.activa ?? true, ordem: v.ordem ?? 0 })
-    .select("id, nome, egoi_lista_id, tipo, activa, ordem")
+    .insert({ nome: v.nome, egoi_lista_id: v.egoi_lista_id, tipo: v.tipo, activa: v.activa ?? true, ordem: v.ordem ?? 0, fornecedor: v.fornecedor ?? "egoi" })
+    .select("id, nome, egoi_lista_id, tipo, activa, ordem, fornecedor")
     .single();
   if (error) throw error;
-  return data as ListaEgoi;
+  return data as unknown as ListaEgoi;
 }
 
-export async function actualizarListaEgoi(id: string, campos: Partial<Pick<ListaEgoi, "nome" | "egoi_lista_id" | "tipo" | "activa" | "ordem">>): Promise<void> {
+export async function actualizarListaEgoi(id: string, campos: Partial<Pick<ListaEgoi, "nome" | "egoi_lista_id" | "tipo" | "activa" | "ordem" | "fornecedor">>): Promise<void> {
   const { error } = await supabase.from("nl_egoi_listas").update(campos).eq("id", id);
   if (error) throw error;
 }

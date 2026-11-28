@@ -14,7 +14,7 @@ import {
 import { montarHtmlRevista } from "./revista/render-email.server.ts";
 import { montarTextoRevista } from "./revista/texto.server.ts";
 import { lerConfig, resolverListas, sincronizar, sincronizarUmaLista } from "./sincronizar-egoi.server.ts";
-import { disparaCampanha, estadoCampanha } from "./egoi.server.ts";
+import { dispararCampanhaFornecedor, estadoCampanhaFornecedor, nomeFornecedor } from "./fornecedor-envio.server.ts";
 import { lerConfigWp, publicarOuActualizarLicaoEdicao } from "./wordpress.server.ts";
 import { caminhoCanonicoEdicao, criarBackup, gravarDestino } from "./revista/destinos.server.ts";
 
@@ -208,14 +208,18 @@ export async function reconciliarEdicao(edicaoId: string): Promise<{
 }> {
   const sb = admin();
   const { data: campsRaw } = await sb.from("nl_egoi_campanhas")
-    .select("lista_id, campaign_hash, estado, nl_egoi_listas(nome)").eq("edicao_id", edicaoId);
+    .select("lista_id, campaign_hash, estado, nl_egoi_listas(nome, fornecedor)").eq("edicao_id", edicaoId);
   const camps = (campsRaw ?? []) as unknown as Array<{
     lista_id: string; campaign_hash: string; estado: string;
-    nl_egoi_listas: { nome: string } | { nome: string }[] | null;
+    nl_egoi_listas: { nome: string; fornecedor?: string | null } | { nome: string; fornecedor?: string | null }[] | null;
   }>;
   const nomeDe = (c: (typeof camps)[number]) => {
     const rel = Array.isArray(c.nl_egoi_listas) ? c.nl_egoi_listas[0] : c.nl_egoi_listas;
     return rel?.nome ?? "lista";
+  };
+  const fornecedorDe = (c: (typeof camps)[number]) => {
+    const rel = Array.isArray(c.nl_egoi_listas) ? c.nl_egoi_listas[0] : c.nl_egoi_listas;
+    return rel?.fornecedor === "brevo" ? "brevo" as const : "egoi" as const;
   };
   const pendentes = camps.filter((c) => c.estado !== "enviada" && c.campaign_hash);
 
@@ -226,9 +230,12 @@ export async function reconciliarEdicao(edicaoId: string): Promise<{
 
   const actualizadas: Array<{ lista_id: string; lista_nome: string }> = [];
   const agora = () => new Date().toISOString();
-  if (apiKey) {
+  {
     for (const c of pendentes) {
-      const r = await estadoCampanha({ apiKey }, c.campaign_hash);
+      const fornecedor = fornecedorDe(c);
+      // Sem chave E-goi só as campanhas Brevo podem ser consultadas.
+      if (fornecedor === "egoi" && !apiKey) continue;
+      const r = await estadoCampanhaFornecedor(fornecedor, { apiKey: apiKey ?? "" }, c.campaign_hash);
       if (!r.ok) continue;
       if (r.estado === "enviada") {
         await sb.from("nl_egoi_campanhas")
@@ -238,7 +245,7 @@ export async function reconciliarEdicao(edicaoId: string): Promise<{
         actualizadas.push({ lista_id: c.lista_id, lista_nome: nomeDe(c) });
         await sb.from("nl_audit_log").insert({
           quem: "sistema",
-          accao: `E-goi confirma a entrega para «${nomeDe(c)}»`,
+          accao: `${nomeFornecedor(fornecedor)} confirma a entrega para «${nomeDe(c)}»`,
           detalhe: `campaign_hash ${c.campaign_hash}`,
         });
       } else if (r.estado === "a_enviar" && c.estado === "rascunho") {
@@ -584,13 +591,13 @@ export async function dispararLista(opts: {
 
   // Dá tempo à E-goi para consolidar o conteúdo antes da ordem de envio.
   await sleep(DELAY_ANTES_DISPARO_MS);
-  const rD = await disparaCampanha({ apiKey }, hash, lista.egoi_lista_id);
+  const rD = await dispararCampanhaFornecedor(lista.fornecedor, { apiKey }, hash, lista.egoi_lista_id);
   let confirmadoNaEgoi = false;
   let estadoBruto: string | null = null;
   if (!rD.ok) {
     // Um erro de rede/5xx não significa que a campanha não saiu: a E-goi é a
     // fonte da verdade. Só reportamos falha se ela confirmar que não enviou.
-    const est = await estadoCampanha({ apiKey }, hash);
+    const est = await estadoCampanhaFornecedor(lista.fornecedor, { apiKey }, hash);
     if (est.ok && (est.estado === "enviada" || est.estado === "a_enviar")) {
       confirmadoNaEgoi = est.estado === "enviada";
       estadoBruto = est.bruto;

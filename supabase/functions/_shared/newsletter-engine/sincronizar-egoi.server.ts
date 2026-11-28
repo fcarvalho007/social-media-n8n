@@ -4,7 +4,7 @@
 
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2.57.4";
 import { renderEdicaoEmail } from "./render.server.ts";
-import { criarCampanha, patchCampanha } from "./egoi.server.ts";
+import { criarCampanhaFornecedor, actualizarCampanhaFornecedor, nomeFornecedor, type Fornecedor } from "./fornecedor-envio.server.ts";
 
 const DELAY_ENTRE_LISTAS_MS = 6000;
 
@@ -21,7 +21,7 @@ export function nomeInternoCampanha(numero: number, nomeLista: string, assunto?:
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export interface ListaAlvo { id: string; nome: string; egoi_lista_id: string; tipo: "teste" | "real"; }
+export interface ListaAlvo { id: string; nome: string; egoi_lista_id: string; tipo: "teste" | "real"; fornecedor: Fornecedor; }
 
 export interface ResultadoSync {
   lista_id: string;
@@ -46,9 +46,9 @@ export async function resolverListas(admin: SupabaseClient, listaIds: string[]):
   if (ids.length > 5) return { ok: false, mensagem: "Máximo 5 listas por envio" };
 
   const { data, error } = await admin.from("nl_egoi_listas")
-    .select("id, nome, egoi_lista_id, tipo, activa").in("id", ids);
+    .select("id, nome, egoi_lista_id, tipo, activa, fornecedor").in("id", ids);
   if (error) return { ok: false, mensagem: `Falha a carregar listas: ${error.message}` };
-  const rows = (data ?? []) as { id: string; nome: string; egoi_lista_id: string; tipo: string; activa: boolean }[];
+  const rows = (data ?? []) as { id: string; nome: string; egoi_lista_id: string; tipo: string; activa: boolean; fornecedor?: string | null }[];
 
   const inactivas = rows.filter((r) => !r.activa);
   if (inactivas.length) return { ok: false, mensagem: `Listas inactivas: ${inactivas.map((r) => r.nome).join(", ")}` };
@@ -59,8 +59,11 @@ export async function resolverListas(admin: SupabaseClient, listaIds: string[]):
   const porId = new Map(rows.map((r) => [r.id, r]));
   const listas: ListaAlvo[] = ids.map((id) => {
     const r = porId.get(id)!;
-    return { id: r.id, nome: r.nome, egoi_lista_id: r.egoi_lista_id, tipo: r.tipo as "teste" | "real" };
+    return { id: r.id, nome: r.nome, egoi_lista_id: r.egoi_lista_id, tipo: r.tipo as "teste" | "real", fornecedor: r.fornecedor === "brevo" ? "brevo" : "egoi" };
   });
+  if (new Set(listas.map((l) => l.fornecedor)).size > 1) {
+    return { ok: false, mensagem: "Escolhe listas de um só serviço de envio (E-goi ou Brevo) em cada envio." };
+  }
   const modo: "teste" | "real" = listas.some((l) => l.tipo === "real") ? "real" : "teste";
   return { ok: true, modo, listas };
 }
@@ -127,7 +130,7 @@ async function sincronizarLista(admin: SupabaseClient, opts: {
     // marcada como enviada, criamos uma nova campanha e substituímos o hash.
     // Criamos uma nova campanha e substituímos o hash na linha existente.
     const internalNameNovo = `${nomeInternoCampanha(edicao.numero, l.nome, edicao.assunto)} (nova ${new Date().toISOString().slice(11, 19)})`;
-    const rReenvio = await criarCampanha(cfg, { listaId: l.egoi_lista_id, internalName: internalNameNovo, subject: edicao.assunto, senderId: opts.senderId, html, plainText });
+    const rReenvio = await criarCampanhaFornecedor(l.fornecedor, cfg, { listaId: l.egoi_lista_id, internalName: internalNameNovo, subject: edicao.assunto, senderId: opts.senderId, html, plainText });
     if (!rReenvio.ok) {
       await admin.from("nl_audit_log").insert({ quem: opts.quem, accao: `Falha a recriar campanha de teste «${l.nome}»`, detalhe: rReenvio.mensagem });
       return { lista_id: l.id, lista_nome: l.nome, ok: false, erro: rReenvio.mensagem, campaign_hash: existente.campaign_hash };
@@ -146,7 +149,7 @@ async function sincronizarLista(admin: SupabaseClient, opts: {
   const internalName = nomeInternoCampanha(edicao.numero, l.nome, edicao.assunto);
 
   if (existente) {
-    const rM = await patchCampanha(cfg, existente.campaign_hash, { internalName, subject: edicao.assunto, senderId: opts.senderId, html, plainText });
+    const rM = await actualizarCampanhaFornecedor(l.fornecedor, cfg, existente.campaign_hash, { internalName, subject: edicao.assunto, senderId: opts.senderId, html, plainText });
     if (!rM.ok) {
       await admin.from("nl_audit_log").insert({ quem: opts.quem, accao: `Falha a actualizar rascunho «${l.nome}»`, detalhe: rM.mensagem });
       return { lista_id: l.id, lista_nome: l.nome, ok: false, erro: rM.mensagem, campaign_hash: existente.campaign_hash };
@@ -154,7 +157,7 @@ async function sincronizarLista(admin: SupabaseClient, opts: {
     const { data: updated } = await admin.from("nl_egoi_campanhas")
       .update({ actualizado_em: new Date().toISOString() })
       .eq("id", existente.id).select("actualizado_em").maybeSingle();
-    await admin.from("nl_audit_log").insert({ quem: opts.quem, accao: `Rascunho actualizado na E-goi para «${l.nome}»`, detalhe: `campaign_hash ${existente.campaign_hash}` });
+    await admin.from("nl_audit_log").insert({ quem: opts.quem, accao: `Rascunho actualizado na ${nomeFornecedor(l.fornecedor)} para «${l.nome}»`, detalhe: `campaign_hash ${existente.campaign_hash}` });
     return {
       lista_id: l.id, lista_nome: l.nome, ok: true,
       campaign_hash: existente.campaign_hash,
@@ -163,7 +166,7 @@ async function sincronizarLista(admin: SupabaseClient, opts: {
   }
 
   // Não existe: cria (com conteúdo já no POST inicial — evita "content isEmpty")
-  const rN = await criarCampanha(cfg, { listaId: l.egoi_lista_id, internalName, subject: edicao.assunto, senderId: opts.senderId, html, plainText });
+  const rN = await criarCampanhaFornecedor(l.fornecedor, cfg, { listaId: l.egoi_lista_id, internalName, subject: edicao.assunto, senderId: opts.senderId, html, plainText });
   if (!rN.ok) {
     await admin.from("nl_audit_log").insert({ quem: opts.quem, accao: `Falha a criar campanha «${l.nome}»`, detalhe: rN.mensagem });
     return { lista_id: l.id, lista_nome: l.nome, ok: false, erro: rN.mensagem };
@@ -178,7 +181,7 @@ async function sincronizarLista(admin: SupabaseClient, opts: {
       campaign_hash: rN.campaign_hash,
       estado: "rascunho",
     }).select("actualizado_em").maybeSingle();
-  await admin.from("nl_audit_log").insert({ quem: opts.quem, accao: `Rascunho criado na E-goi para «${l.nome}»`, detalhe: `campaign_hash ${rN.campaign_hash}` });
+  await admin.from("nl_audit_log").insert({ quem: opts.quem, accao: `Rascunho criado na ${nomeFornecedor(l.fornecedor)} para «${l.nome}»`, detalhe: `campaign_hash ${rN.campaign_hash}` });
   return {
     lista_id: l.id, lista_nome: l.nome, ok: true, criado_agora: true,
     campaign_hash: rN.campaign_hash,
