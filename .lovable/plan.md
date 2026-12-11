@@ -1,35 +1,40 @@
-# Envio automático de posts e vídeos para um grupo de WhatsApp
+# Republicar no TikTok, erro genérico da IA e ecrã bloqueado no Estúdio
 
-## Objetivo
-Quando uma publicação ou um vídeo fica pronto no Estúdio, o sistema envia-o, sozinho ou à hora marcada, para um grupo de WhatsApp escolhido. O envio passa por um serviço não oficial que liga um número de WhatsApp por código QR.
+## 1. Voltar a publicar o vídeo do Google Trends só no TikTok
 
-## Decisões
-- Serviço proposto: Whapi.cloud. Envia vídeo, imagem e texto para grupos que já existem, aceita o ficheiro por ligação e tem um período de teste. A alternativa é a Green API.
-- Usar um número secundário. Há risco de a Meta bloquear o número. O número principal não deve ser usado.
-- A chave do serviço fica guardada numa ligação segura. Nunca aparece no ecrã nem no código.
+O que confirmei (só leitura):
+- Publicação de 11/12 às 11:35. LinkedIn, YouTube e Instagram foram aceites.
+- Na tentativa do TikTok, o Getlate recusou o pedido de forma explícita: «conta desligada, volta a ligar». Nada foi publicado no TikTok.
+- Mesmo assim, o sistema guardou esse envio como «por confirmar». Por isso bloqueia qualquer nova tentativa para o TikTok com «Consulta o histórico antes de repetir».
 
-## Passos
-1. Preparação pelo proprietário: criar a conta Whapi, ligar o número secundário por QR e guardar a chave na ligação segura.
-2. Grupos: nas Definições, a secção «Grupos de WhatsApp» lista os grupos do número ligado. Escolhem-se os grupos autorizados, a que se pode dar um nome curto.
-3. No Estúdio, cada publicação ou vídeo terá a opção «Enviar para grupo de WhatsApp». Permite escolher o grupo, editar a legenda e decidir entre «Agora» e uma data/hora (fuso de Lisboa, DD/MM/AAAA).
-4. Envio automático: um trabalho do servidor verifica de minuto a minuto os envios agendados. Cada envio é reservado antes de chamar o serviço, para evitar duplicados.
-5. Estado visível: cada envio fica marcado como «Agendado», «Enviado» ou «Falhou», com o motivo em linguagem simples e a ação «Tentar de novo».
-6. Proteções: há um limite diário de envios por grupo e um intervalo mínimo entre mensagens, para reduzir o risco de bloqueio. Não se envia nada a contactos individuais.
+Passos:
+1. Confirmar no Getlate, só a ler, que a conta TikTok voltou a ficar ligada e se o identificador da conta mudou ao religar. Se mudou, atualizar o identificador nos três sítios onde está guardado.
+2. Confirmar no Getlate que não há nenhum post TikTok deste vídeo.
+3. Com essa prova, marcar o envio do TikTok de 11:35 como «recusado». Os outros três envios ficam como estão.
+4. Corrigir a regra que causou o bloqueio. Uma recusa explícita do serviço (conta desligada, pedido inválido, sem permissão) passa a ficar como «recusado» e permite repetir. Erros de rede, tempo esgotado ou respostas ambíguas continuam como «por confirmar» e bloqueados, como hoje.
+5. Publicar o vídeo apenas no TikTok, uma única vez, com a legenda e as opções já guardadas.
 
-## Restrições do proprietário
-- O trabalho decorre no ramo local, sem deploy nem publicação até haver pedido explícito.
-- Os testes reais usam só um grupo de teste e precisam de autorização.
+## 2. Erro «Edge Function returned a non-2xx status code» (11:34)
+
+- Surgiu no passo do vídeo, antes de publicar. O texto em inglês é a mensagem técnica crua: as funções de IA do Estúdio não leem a razão real do erro.
+- Os registos do servidor dessa hora já não estão disponíveis, por isso a causa exata não está confirmada.
+- Correção: ler a resposta real do servidor e mostrar uma mensagem clara em português, por exemplo «Sem créditos de IA», «A IA demorou demasiado» ou «Ficheiro de vídeo inacessível». Também registar o erro, para o diagnóstico da próxima vez.
+- Depois, reproduzir no ecrã «Alt text → Regenerar» e «Queres que a IA prepare tudo por ti?» com o vídeo, para encontrar a causa. Cada tentativa gasta créditos, por isso só depois de autorizares.
+
+## 3. «Gerar legenda com IA» e o ecrã que deixou de responder
+
+- Na captura aparece a faixa «"ChatGPT" iniciou a depuração deste navegador». Uma extensão externa estava a controlar o browser, e isso pode bloquear cliques. Não tenho forma de confirmar daqui se foi essa a causa.
+- O botão «Publicar Agora» aparece esbatido, com «A guardar…» por baixo. Isso indica que um gravação automática pode ter ficado pendurada, ou que a janela da IA deixou o ecrã bloqueado depois de fechar.
+- Passos: reproduzir no browser de testes, sem extensões. Abrir «IA → Gerar legenda», fechar, gerar e aplicar, e verificar se o ecrã volta a aceitar cliques e se o «A guardar…» termina. Corrigir a causa encontrada. Se ficar demonstrado que foi a extensão, não alterar código e explicar como evitar.
 
 ## Detalhes técnicos
-- Uma ligação personalizada à API Whapi (`gate.whapi.cloud`) e uma função servidor `whatsapp-grupos` com `listar-grupos`, `enviar` e `processar-agendados`, chamadas só por sessões autenticadas ou pelo cron.
-- Tabelas novas com RLS por dono:
-  - `wa_grupos`: id do grupo, nome, ativo, dono.
-  - `wa_envios`: publicação/rascunho, grupo, legenda, url do media, agendado_para, estado, tentativa, erro, enviado_em.
-- O media segue por URL pública temporária do armazenamento. O vídeo tem de ser MP4 H.264 com até 100 MB.
-- Envios incertos (timeout) ficam «Por confirmar», sem reenvio automático, tal como no Getlate.
-- Testes: a transição de estados e o bloqueio de duplicados.
 
-## Riscos
-- O número pode ser bloqueado pela Meta.
-- O serviço é pago (cerca de 20 a 40 €/mês, valor a confirmar).
-- Se o telemóvel desligar a sessão, os envios falham até se ler de novo o QR.
+- Reserva: `social_publicacao_reservar` devolve qualquer linha existente para utilizador+destino+fase+post. Alteração por migração: ignorar linhas com `estado='recusado'`. `publish-to-getlate` (e `publish-proxy`/`submit-to-n8n`, que partilham o padrão) passam a classificar 4xx definitivos do Getlate (400/401/403/404/422, incluindo `ACCOUNT_DISCONNECTED`) como `recusado`, com o código devolvido ao ecrã. Timeouts, 5xx e erros de rede mantêm `incerto`. Isto respeita a regra de não expirar tentativas incertas.
+- Correção pontual: `UPDATE social_publicacoes SET estado='recusado'` só na linha `tiktok:feed` do post `cdc0f1cd…`, depois de a verificação no Getlate não encontrar nenhum post TikTok.
+- ID da conta TikTok fixo em `publish-to-getlate`, `sync-getlate-posts` e `src/types/publishing.ts`. Verificar com `GET /v1/accounts`.
+- `aiService.invokeAICore`: em `FunctionsHttpError`, ler `error.context.json()` e passar `error`/`code` para `AIServiceError`.
+- Testes: classificação recusado/incerto e mapeamento de erros da IA, junto a `src/test/social-publicacao-segura.test.ts`.
+
+## Autorizações necessárias (instrução de 19/10)
+
+Instalar as funções corrigidas e a migração no servidor, a alteração pontual dessa linha, a publicação real no TikTok e as tentativas de IA com créditos. Tudo o resto fica no ramo local.
