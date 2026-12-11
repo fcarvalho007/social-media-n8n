@@ -526,6 +526,13 @@
       "when": 1795710220001,
       "tag": "0074_curadoria_ordem_publicacao",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796999614990,
+      "tag": "0075_social_reserva_repetir_recusado",
+      "breakpoints": true
     }
   ]
 }

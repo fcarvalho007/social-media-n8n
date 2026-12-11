@@ -1,3 +1,4 @@
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { AIServiceError } from '@/lib/errorHandler';
 import type { FirstCommentOption, HashtagAssistantResult, TranscriptSegment } from '@/types/aiEditorial';
@@ -41,7 +42,16 @@ async function invokeAICore<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke<AICoreResponse<T>>('ai-core', { body });
 
   if (error) {
-    throw new AIServiceError(error.message, 'generic');
+    // Read the server's real reason instead of the generic "non-2xx" message.
+    let detalhe: AICoreResponse<T> | null = null;
+    if (error instanceof FunctionsHttpError) {
+      try { detalhe = await error.context.json(); } catch { detalhe = null; }
+    }
+    console.error('ai-core failed:', detalhe ?? error.message);
+    throw new AIServiceError(
+      detalhe?.error || 'A IA não respondeu. Tenta outra vez dentro de momentos.',
+      detalhe?.code || 'generic',
+    );
   }
 
   if (!data?.success) {

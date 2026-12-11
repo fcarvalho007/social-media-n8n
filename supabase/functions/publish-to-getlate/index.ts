@@ -1,3 +1,4 @@
+import { recusaDefinitiva, mensagemRecusa } from '../_shared/getlate-recusa.ts';
 import { exigirEditor, reservarSocial, concluirSocial, erroSocial } from '../_shared/social-seguro.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.98.0';
 
@@ -947,6 +948,12 @@ Deno.serve(async (req) => {
         }
       }
 
+      if (recusaDefinitiva(result.statusCode, result.isRateLimit)) {
+        const recusa = mensagemRecusa(result.error || '');
+        const refusedResponse = {success:false,fallback:false,error:{message:recusa.message,code:recusa.code,isRetryable:true}};
+        await concluirSocial(supabase,reserva,'recusado',refusedResponse,result.statusCode!);
+        return new Response(JSON.stringify(refusedResponse),{status:422,headers:{...corsHeaders,'Content-Type':'application/json'}});
+      }
       const failureResponse = {success:false,fallback:false,error:{message:'O envio não foi confirmado. Consulta o histórico antes de repetir.',code:'PUBLICATION_UNCONFIRMED',isRetryable:false}};
       await concluirSocial(supabase,reserva,'incerto',failureResponse,409);
       return new Response(JSON.stringify(failureResponse),{status:409,headers:{...corsHeaders,'Content-Type':'application/json'}});
