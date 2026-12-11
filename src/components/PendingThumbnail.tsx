@@ -83,8 +83,9 @@ export function PendingThumbnail({
   const FallbackIcon = getFallbackIcon(type, mediaType);
   const dateLabel = getDateLabel(type, createdAt, scheduledDate);
   const captionPreview = caption?.trim() || 'Sem legenda';
-  const mensagemPrevia = imgError ? 'Pré-visualização indisponível' : mediaType === 'document' ? 'Documento PDF' : 'Sem imagem associada';
-  const ajudaPrevia = imgError ? 'O conteúdo está guardado. Abre-o para verificar o ficheiro.' : mediaType === 'document' ? 'Abre o conteúdo para consultar o documento.' : 'Abre o conteúdo para rever o texto e os ficheiros.';
+  const vazio = !caption?.trim() && !visualSource;
+  const mensagemPrevia = imgError ? 'Pré-visualização indisponível' : mediaType === 'document' ? 'Documento PDF' : vazio ? 'Rascunho vazio' : 'Sem imagem associada';
+  const ajudaPrevia = imgError ? 'O conteúdo está guardado. Abre-o para verificar o ficheiro.' : mediaType === 'document' ? 'Abre o conteúdo para consultar o documento.' : vazio ? 'Sem legenda nem ficheiros. Pode ser apagado.' : 'Abre o conteúdo para rever o texto e os ficheiros.';
 
   useEffect(() => {
     setImgError(false);

@@ -363,6 +363,11 @@ export function usePublishOrchestrator(params: OrchestratorParams) {
         throw new Error('O rascunho ainda está a ser recuperado. Tenta novamente dentro de instantes.');
       }
 
+      if (plano.tipo === 'vazio') {
+        toast.info('Rascunho não guardado: falta legenda ou ficheiro.');
+        return;
+      }
+
       if (plano.tipo === 'atualizar') {
         const { error } = await supabase
           .from('posts_drafts')
@@ -383,9 +388,8 @@ export function usePublishOrchestrator(params: OrchestratorParams) {
           console.error('[saveDraft] Insert error:', error);
           throw error;
         }
-        if (currentDraftId && currentDraftId.startsWith('autosave-')) {
-          setCurrentDraftId(null);
-        }
+        // Later saves of this session update the same draft instead of duplicating it.
+        setCurrentDraftId(insertedDraft?.id ?? null);
         toast.success('Rascunho guardado com sucesso');
 
         if (mediaUrls.length > 0) {

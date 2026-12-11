@@ -28,4 +28,9 @@ describe('planearGravacaoRascunho', () => {
   it('não grava enquanto o rascunho pedido não foi recuperado', () => {
     expect(planearGravacaoRascunho(dados, null, 'd1', async () => 'x').tipo).toBe('aguardar');
   });
+
+  it('não cria rascunho novo sem legenda nem ficheiros', () => {
+    expect(planearGravacaoRascunho({ caption: '  ', media_urls: [] }, null, null, async () => 'x').tipo).toBe('vazio');
+    expect(planearGravacaoRascunho({ caption: '', media_urls: ['u'] }, null, null, async () => 'x').tipo).toBe('criar');
+  });
 });

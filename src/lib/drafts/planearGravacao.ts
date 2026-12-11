@@ -10,7 +10,8 @@ const CAMPOS_PROTEGIDOS = ['user_id', 'project_id', 'origem', 'origem_id', 'cont
 export type PlanoGravacao<T> =
   | { tipo: 'atualizar'; id: string; campos: Omit<T, (typeof CAMPOS_PROTEGIDOS)[number]> }
   | { tipo: 'criar'; campos: T; projeto: () => Promise<string | null> }
-  | { tipo: 'aguardar' };
+  | { tipo: 'aguardar' }
+  | { tipo: 'vazio' };
 
 export function planearGravacaoRascunho<T extends object>(
   dados: T,
@@ -24,5 +25,10 @@ export function planearGravacaoRascunho<T extends object>(
     return { tipo: 'atualizar', id: idExistente, campos: campos as Omit<T, (typeof CAMPOS_PROTEGIDOS)[number]> };
   }
   if (rascunhoPedido) return { tipo: 'aguardar' };
+  // A new draft without caption and without media is noise on the dashboard.
+  const d = dados as { caption?: unknown; media_urls?: unknown };
+  const semTexto = typeof d.caption !== 'string' || d.caption.trim() === '';
+  const semMedia = !Array.isArray(d.media_urls) || d.media_urls.length === 0;
+  if (semTexto && semMedia) return { tipo: 'vazio' };
   return { tipo: 'criar', campos: dados, projeto: projetoAtual };
 }
