@@ -25,7 +25,8 @@ export type DestinoNoticia = "news" | "site";
 export type OrigemNoticia = "form_unica" | "form_bloco" | "whatsapp" | "curadoria_ia" | "manual" | "manual_ia" | "email_newsletter";
 export type EstadoEdicao = "rascunho" | "enviada";
 
-export type Noticia = Database["public"]["Tables"]["noticias"]["Row"];
+// busca is a generated search column: never part of app writes.
+export type Noticia = Omit<Database["public"]["Tables"]["noticias"]["Row"], "busca">;
 // `Pendente` estende a Row com colunas novas (email_remetente/email_assunto)
 // e o join opcional com fontes_curadoria — só para os cards da fila de
 // pendentes. Não usar em inserts/updates.
