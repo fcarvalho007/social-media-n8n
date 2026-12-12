@@ -33,3 +33,5 @@
 - Social external writes use durable social_publicacoes reservations before the provider call; do not expire uncertain attempts, fall back to another transport, or bypass 409 with invisible characters. Getlate owns its schedules; send-scheduled-posts is retired (410). incoming requires the existing N8N server secret plus explicit ownership; callback only records authenticated rejections.
 
 - Newsletter delivery provider is chosen per list (nl_egoi_listas.fornecedor) and routed through newsletter-engine/fornecedor-envio.server; Brevo goes only via the connector gateway server-side and only "sent" counts as delivered, keeping one send pipeline for both services.
+
+- Calendar display state is derived by src/lib/calendario/estadoPublicacao.ts; stored dates never override terminal states or prove pending submissions were scheduled.

@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { UpcomingPublications } from '@/components/calendar/UpcomingPublications';
+import { diaLisboa, estadoPublicacao, type EstadoCalendario } from '@/lib/calendario/estadoPublicacao';
 
 const locales = {
   'pt-PT': pt,
@@ -31,7 +32,11 @@ const localizer = dateFnsLocalizer({
   locales,
 });
 
-const DnDCalendar = withDragAndDrop(BigCalendar);
+// Native preview imports can retain the CommonJS default wrapper.
+const dragAndDrop = typeof withDragAndDrop === 'function'
+  ? withDragAndDrop
+  : (withDragAndDrop as unknown as { default: typeof withDragAndDrop }).default;
+const DnDCalendar = dragAndDrop(BigCalendar);
 
 interface ScheduledPost {
   id: string;
@@ -39,6 +44,7 @@ interface ScheduledPost {
   title?: string;
   scheduled_date?: string;
   due_date?: string;
+  published_at?: string | null;
   content_type: 'carousel' | 'stories' | 'task' | 'milestone';
   status: string;
   template_a_images?: string[];
@@ -134,6 +140,11 @@ const CACHE_TIMESTAMP_KEY = 'calendar_last_updated';
 
 const Calendar = () => {
   const navigate = useNavigate();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const isMobile = useIsMobile();
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -393,10 +404,10 @@ const Calendar = () => {
         let eventDate: Date;
         if (post.status === 'failed' && post.failed_at) {
           eventDate = new Date(post.failed_at);
-        } else if (post.scheduled_date) {
-          eventDate = new Date(post.scheduled_date);
         } else if (post.status === 'published' && post.published_at) {
           eventDate = new Date(post.published_at);
+        } else if (post.scheduled_date) {
+          eventDate = new Date(post.scheduled_date);
         } else {
           eventDate = new Date(post.reviewed_at || post.created_at);
         }
@@ -780,53 +791,15 @@ const Calendar = () => {
   );
 
   const eventStyleGetter = (event: CalendarEvent) => {
-    const contentType = event.resource.content_type;
-    const isPublished = event.resource.status === 'published';
-    const isApproved = event.resource.status === 'approved';
-    const isFailed = event.resource.status === 'failed';
-    const isScheduled = event.resource.status === 'scheduled';
-    const isDraft = event.resource.status === 'draft';
-    const isPending = event.resource.status === 'pending' || event.resource.status === 'waiting_for_approval';
-    const isPublishing = event.resource.status === 'publishing';
-    const isRequiresAttention = event.resource.status === 'requires_attention';
-    
-    // Check if approved post has future scheduled_date (legacy scheduled posts)
-    const isLegacyScheduled = isApproved && 
-      event.resource.scheduled_date && 
-      new Date(event.resource.scheduled_date) > new Date();
-    
-    let backgroundColor;
-    let border = 'none';
-    let borderStyle = 'solid';
-    
-    if (isFailed || isRequiresAttention) {
-      backgroundColor = '#EF4444';
-      border = '2px solid #DC2626';
-    } else if (isDraft) {
-      // Drafts - gray/neutral with dotted border
-      backgroundColor = '#6B7280';
-      border = '2px dotted #4B5563';
-      borderStyle = 'dotted';
-    } else if (isPending || isPublishing) {
-      // Pending/waiting for approval - orange/amber
-      backgroundColor = '#F59E0B';
-      border = '2px dashed #D97706';
-      borderStyle = 'dashed';
-    } else if (isScheduled || isLegacyScheduled) {
-      // Scheduled posts - blue with dashed border for clear distinction
-      backgroundColor = '#3B82F6';
-      border = '2px dashed #1D4ED8';
-      borderStyle = 'dashed';
-    } else if (isPublished) {
-      backgroundColor = '#10B981';
-      border = '2px solid #059669';
-    } else if (isApproved) {
-      backgroundColor = '#F59E0B';
-      border = '2px solid #D97706';
-    } else {
-      backgroundColor = contentType === 'stories' ? '#8B5CF6' : '#3B82F6';
-    }
-    
+    const { estado } = estadoPublicacao(event.resource, event.start as Date, now);
+    const backgroundColor = estado === 'published' ? 'hsl(var(--success))'
+      : estado === 'failed' ? 'hsl(var(--destructive))'
+      : estado === 'scheduled' ? 'hsl(var(--primary))'
+      : estado === 'draft' ? 'hsl(var(--muted-foreground))'
+      : 'hsl(var(--warning))';
+    const borderStyle = estado === 'scheduled' ? 'dashed' : 'solid';
+    const border = `2px ${borderStyle} ${backgroundColor}`;
+
     return {
       style: {
         backgroundColor,
@@ -871,8 +844,6 @@ const Calendar = () => {
   const monthStats = useMemo(() => {
     const monthStart = startOfMonth(currentMonth);
     const monthEnd = endOfMonth(currentMonth);
-    const today = startOfDay(new Date());
-    
     const monthEvents = events.filter(e => {
       const eventDate = e.start as Date;
       return eventDate >= monthStart && eventDate <= monthEnd;
@@ -881,15 +852,9 @@ const Calendar = () => {
     const posts = monthEvents.filter(e => e.resource.content_type !== 'stories' && e.resource.status !== 'failed').length;
     const stories = monthEvents.filter(e => e.resource.content_type === 'stories').length;
     const failed = monthEvents.filter(e => e.resource.status === 'failed').length;
-    const scheduled = monthEvents.filter(e => {
-      // Count posts with explicit 'scheduled' status + approved posts with future date
-      const eventDate = startOfDay(e.start as Date);
-      const isScheduledStatus = e.resource.status === 'scheduled';
-      const isLegacyScheduled = e.resource.status === 'approved' && eventDate > today;
-      return isScheduledStatus || isLegacyScheduled;
-    }).length;
-    const published = monthEvents.filter(e => e.resource.status === 'published').length;
-    
+    const scheduled = monthEvents.filter(e => estadoPublicacao(e.resource, e.start as Date, now).estado === 'scheduled').length;
+    const published = monthEvents.filter(e => estadoPublicacao(e.resource, e.start as Date, now).estado === 'published').length;
+
     // Network breakdown
     const instagramPosts = monthEvents.filter(e => {
       const networks = e.resource.selected_networks || [];
@@ -901,7 +866,18 @@ const Calendar = () => {
     }).length;
     
     return { total: monthEvents.length, posts, stories, failed, scheduled, published, instagramPosts, linkedinPosts };
-  }, [events, currentMonth]);
+  }, [events, currentMonth, now]);
+
+  const todayEvents = events.map(event => ({ event, state: estadoPublicacao(event.resource, event.start as Date, now) }))
+    .filter(({ state }) => diaLisboa(state.date) === diaLisboa(now) && state.estado !== 'draft')
+    .sort((a, b) => a.state.date.getTime() - b.state.date.getTime());
+  const todayScheduled = todayEvents.filter(({ state }) => state.estado === 'scheduled').length;
+  const todayPublished = todayEvents.filter(({ state }) => state.estado === 'published').length;
+  const selectedState = selectedEvent ? estadoPublicacao(selectedEvent.resource, selectedEvent.start as Date, now) : null;
+  const StatusIcon = ({ estado }: { estado: EstadoCalendario }) => estado === 'published'
+    ? <CheckCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+    : estado === 'failed' ? <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+    : <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />;
 
   // Custom toolbar for better mobile navigation
   const CustomToolbar = (toolbar: any) => {
@@ -966,98 +942,22 @@ const Calendar = () => {
   };
 
   const CustomEvent = ({ event }: { event: CalendarEvent }) => {
-    const contentType = event.resource.content_type;
-    const isPublished = event.resource.status === 'published';
-    const isApproved = event.resource.status === 'approved';
-    
-    let icon;
-    if (contentType === 'stories') {
-      icon = <Video className="h-3 w-3 flex-shrink-0" />;
-    } else if (contentType === 'carousel') {
-      icon = <LayoutGrid className="h-3 w-3 flex-shrink-0" />;
-    } else {
-      icon = <ImageIcon className="h-3 w-3 flex-shrink-0" />;
-    }
-
-    // Compact view: icon + title only
-    if (viewMode === 'compact') {
-      return (
-        <div className="flex items-center gap-1 truncate group">
-          {icon}
-          <span className="text-xs font-semibold truncate">{event.title}</span>
-          {isPublished && <span className="ml-1 text-sm font-bold">✓</span>}
-          {isApproved && !isPublished && <span className="ml-1 text-xs">⏳</span>}
-        </div>
-      );
-    }
-    
-    // Normal view: thumbnail + title (or icon for tasks/milestones)
-    const thumbnailUrl = getPostThumbnail(event.resource);
-
+    const state = estadoPublicacao(event.resource, event.start as Date, now);
+    const thumbnail = getPostThumbnail(event.resource);
     return (
-      <div className="flex items-start gap-2.5 group">
-        <div className="relative flex-shrink-0">
-          {thumbnailUrl ? (
-            <>
-              <img 
-                src={thumbnailUrl} 
-                alt={String(event.title || '')}
-                className="w-14 h-14 sm:w-16 sm:h-16 object-cover rounded-lg shadow-sm"
-                onError={(e) => {
-                  const target = e.currentTarget;
-                  target.style.display = 'none';
-                  if (target.nextElementSibling) {
-                    (target.nextElementSibling as HTMLElement).style.display = 'flex';
-                  }
-                }}
-              />
-              <div 
-                className="w-14 h-14 sm:w-16 sm:h-16 bg-white/20 rounded-lg items-center justify-center"
-                style={{ display: 'none' }}
-              >
-                {icon}
-              </div>
-            </>
-          ) : hasVideoContent(event.resource) && getFirstVideoUrl(event.resource) ? (
-            <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-lg overflow-hidden shadow-sm">
-              <video
-                src={getFirstVideoUrl(event.resource)!}
-                preload="metadata"
-                muted
-                playsInline
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  const target = e.currentTarget;
-                  target.style.display = 'none';
-                  if (target.nextElementSibling) {
-                    (target.nextElementSibling as HTMLElement).style.display = 'flex';
-                  }
-                }}
-              />
-              <div className="w-full h-full bg-white/20 items-center justify-center flex-col gap-1" style={{ display: 'none' }}>
-                <Video className="h-4 w-4" />
-                <span className="text-[8px] opacity-75">Vídeo</span>
-              </div>
-              <div className="absolute bottom-0.5 right-0.5 bg-black/60 rounded p-0.5">
-                <Video className="h-3 w-3 text-white" />
-              </div>
-            </div>
-          ) : (
-            <div className="w-12 h-12 sm:w-14 sm:h-14 bg-white/20 rounded-lg flex items-center justify-center flex-col gap-1">
-              {icon}
-            </div>
-          )}
+      <div className="min-w-0" title={`${state.descricao} — ${event.title || 'Publicação'}`}>
+        <div className="flex items-center gap-1 text-[10px] font-semibold leading-tight mb-1">
+          <StatusIcon estado={state.estado} />
+          <span>{state.time}</span>
+          <span className="truncate">{state.label}</span>
         </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-semibold truncate leading-tight">{event.title}</div>
-          <div className="flex items-center gap-1.5 mt-1">
-            {icon}
-            <span className="text-xs opacity-90">
-              {contentType === 'stories' ? 'Story' : contentType === 'carousel' ? 'Carousel' : 'Post'}
-            </span>
-            {isPublished && <span className="ml-1 text-sm">✓</span>}
-            {isApproved && !isPublished && <span className="ml-1 text-xs">⏳</span>}
-          </div>
+        <div className="flex items-center gap-1 min-w-0">
+          {viewMode !== 'compact' && (thumbnail
+            ? <img src={thumbnail} alt="" className="w-6 h-6 rounded object-cover shrink-0" />
+            : hasVideoContent(event.resource) && getFirstVideoUrl(event.resource)
+              ? <video src={getFirstVideoUrl(event.resource)!} muted playsInline preload="metadata" className="w-6 h-6 rounded object-cover shrink-0" />
+              : <LayoutGrid className="w-4 h-4 shrink-0" aria-hidden="true" />)}
+          <span className="text-xs truncate font-medium">{event.title || 'Publicação'}</span>
         </div>
       </div>
     );
@@ -1304,6 +1204,22 @@ const Calendar = () => {
               <UpcomingPublications compact />
             )}
 
+            <section aria-label="Publicações de hoje" className="rounded-xl border bg-background p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold flex items-center gap-2"><CalendarClock className="h-4 w-4 text-primary" />Hoje · {new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', day: '2-digit', month: '2-digit', year: 'numeric' }).format(now)}</h2>
+                <p className="text-sm font-medium">{todayScheduled ? `${todayScheduled} agendada${todayScheduled === 1 ? '' : 's'}` : 'Nada agendado para hoje'} · {todayPublished} publicada{todayPublished === 1 ? '' : 's'}</p>
+              </div>
+              <p className="text-xs text-muted-foreground">Hora de Lisboa. As pendentes não contam como agendamentos confirmados.</p>
+              <div className="flex flex-wrap gap-2">
+                {todayEvents.map(({ event, state }) => (
+                  <Button key={event.id} variant="outline" size="sm" className="h-auto py-2 min-w-0 max-w-full text-left justify-start" onClick={() => setSelectedEvent(event)} aria-label={`${state.descricao} — ${event.title || 'Publicação'}`}>
+                    <StatusIcon estado={state.estado} />
+                    <span className="min-w-0"><span className="block text-xs font-semibold">{state.time} · {state.label}</span><span className="block truncate max-w-[240px] text-xs font-normal">{event.title || 'Publicação'}</span></span>
+                  </Button>
+                ))}
+              </div>
+            </section>
+
             {/* Filter Bar - Redesigned */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3 bg-muted/30 rounded-xl border">
               {/* Time Filter Tabs */}
@@ -1348,7 +1264,7 @@ const Calendar = () => {
               {/* Right side: Legend + Type Filter */}
               <div className="flex flex-wrap items-center gap-4">
                 {/* Compact Legend */}
-                <div className="hidden sm:flex items-center gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-3 text-xs">
                   <span className="flex items-center gap-1.5">
                     <div className="h-2.5 w-2.5 rounded-full bg-green-500"></div>
                     <span className="text-muted-foreground">Publicado</span>
@@ -1359,7 +1275,7 @@ const Calendar = () => {
                   </span>
                   <span className="flex items-center gap-1.5">
                     <div className="h-2.5 w-2.5 rounded-full bg-amber-500"></div>
-                    <span className="text-muted-foreground">Aprovado</span>
+                    <span className="text-muted-foreground">Por confirmar / a publicar</span>
                   </span>
                   {monthStats.failed > 0 && (
                     <span className="flex items-center gap-1.5">
@@ -1410,7 +1326,7 @@ const Calendar = () => {
                       minHeight: isMobile ? 360 : 520
                     }}
                     culture="pt-PT"
-                    view={calendarView}
+                    view={isMobile ? 'day' : calendarView}
                     onView={(view) => {
                       if (view === 'month' || view === 'week' || view === 'day') {
                         setCalendarView(view);
@@ -1458,7 +1374,7 @@ const Calendar = () => {
                   </h3>
                   <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
                     <AlertCircle className="h-3 w-3" />
-                    Conteúdos agendados para este mês
+                    Conteúdos deste mês
                   </p>
                 </div>
                 
@@ -1475,7 +1391,7 @@ const Calendar = () => {
                     <div className="grid grid-cols-2 gap-2 xl:gap-2.5">
                       {feedPosts.map((event) => {
                         const thumbnailUrl = getPostThumbnail(event.resource);
-                        const isScheduled = !!event.resource.scheduled_date;
+                        const isScheduled = estadoPublicacao(event.resource, event.start as Date, now).estado === 'scheduled';
                         const isPublished = event.resource.status === 'published';
                         return (
                           <div
@@ -1591,7 +1507,7 @@ const Calendar = () => {
                     <div className="grid grid-cols-3 gap-1.5">
                       {stories.map((event) => {
                         const thumbnailUrl = event.resource.story_image_url;
-                        const isScheduled = !!event.resource.scheduled_date;
+                        const isScheduled = estadoPublicacao(event.resource, event.start as Date, now).estado === 'scheduled';
                         const isPublished = event.resource.status === 'published';
                         return (
                           <div
@@ -1690,42 +1606,23 @@ const Calendar = () => {
               ) : (
                 <LayoutGrid className="h-5 w-5 text-[#4169A0]" />
               )}
-              Detalhes da Publicação
+              Detalhes da publicação
             </DialogTitle>
             {selectedEvent && (
-              <DialogDescription>
-                {selectedEvent.resource.status === 'draft'
-                  ? `Rascunho criado em ${format(selectedEvent.start as Date, "dd 'de' MMMM 'de' yyyy 'às' HH:mm", { locale: pt })}`
-                  : selectedEvent.resource.scheduled_date 
-                    ? `Agendada para ${format(selectedEvent.start as Date, "dd 'de' MMMM 'de' yyyy 'às' HH:mm", { locale: pt })}`
-                    : selectedEvent.resource.status === 'published' 
-                      ? `Publicada em ${format(selectedEvent.start as Date, "dd 'de' MMMM 'de' yyyy 'às' HH:mm", { locale: pt })}`
-                      : `Aprovada em ${format(selectedEvent.start as Date, "dd 'de' MMMM 'de' yyyy 'às' HH:mm", { locale: pt })}`
-                }
-              </DialogDescription>
+              <DialogDescription>{selectedState?.descricao} · Hora de Lisboa</DialogDescription>
             )}
           </DialogHeader>
           {selectedEvent && (
             <div className="space-y-5">
-              <div className="bg-muted/50 rounded-lg p-4">
-                <div className="flex items-start justify-between gap-3 mb-2">
-                  <h3 className="font-semibold text-lg">{selectedEvent.title}</h3>
-                  {selectedEvent.resource.status === 'draft' && (
-                    <Badge variant="outline" className="bg-muted text-muted-foreground border-muted-foreground/20">
-                      Rascunho
-                    </Badge>
-                  )}
-                  {selectedEvent.resource.status === 'published' && (
-                    <Badge variant="outline" className="bg-success/10 text-success border-success/20">
-                      Publicada
-                    </Badge>
-                  )}
-                  {selectedEvent.resource.scheduled_date && selectedEvent.resource.status === 'approved' && (
-                    <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">
-                      Agendada
-                    </Badge>
-                  )}
+              {selectedState && (
+                <div className={`rounded-lg border p-3 ${selectedState.estado === 'scheduled' ? 'bg-primary/10 border-primary/30' : selectedState.estado === 'published' ? 'bg-success/10 border-success/30' : selectedState.estado === 'failed' ? 'bg-destructive/10 border-destructive/30' : 'bg-muted/50'}`}>
+                  <p className="font-semibold flex items-center gap-2"><StatusIcon estado={selectedState.estado} />{selectedState.descricao}</p>
+                  {selectedState.detalhe && <p className="text-sm mt-1 text-muted-foreground">{selectedState.detalhe}</p>}
+                  <p className="text-xs mt-2 text-muted-foreground">Redes de destino: {selectedEvent.resource.selected_networks?.join(', ') || (selectedEvent.resource.content_type === 'stories' ? 'Instagram' : 'Não indicadas')}</p>
                 </div>
+              )}
+              <div className="bg-muted/50 rounded-lg p-4">
+                <h3 className="font-semibold text-lg mb-2">{selectedEvent.title}</h3>
                 <div className="flex items-center gap-3">
                   <Badge variant={selectedEvent.resource.content_type === 'stories' ? 'default' : 'secondary'} className="flex items-center gap-1.5">
                     {selectedEvent.resource.content_type === 'stories' ? (
@@ -1742,7 +1639,7 @@ const Calendar = () => {
                   </Badge>
                   <div className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
                     <Clock className="h-3.5 w-3.5" />
-                    {format(selectedEvent.start as Date, "HH:mm", { locale: pt })}
+                    {selectedState?.time}
                   </div>
                 </div>
               </div>

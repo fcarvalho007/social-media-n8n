@@ -124,3 +124,8 @@
 - [ ] Ronda 4: capturas fiáveis dos seis estilos no canvas principal + exportação PNG/PDF de teste
 
 - [x] Instalada no servidor a correção do limite diário de newsletters; lote de teste de 10: 10 notícias RSS, 0 falhas, newsletters adiadas sem IA
+
+## Calendário: estado claro — 12/12/2026
+- [x] Unificar estado de apresentação, faixa Hoje e detalhes
+- [x] Validar 9 testes e ecrã real em desktop e 375 px; agendamento simulado sem escritas
+- [ ] Integração/publicação — aguarda autorização própria

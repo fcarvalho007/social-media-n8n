@@ -15,11 +15,12 @@ import {
   Loader2,
   Pencil
 } from 'lucide-react';
-import { format, formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow } from 'date-fns';
 import { pt } from 'date-fns/locale';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
+import { estadoPublicacao } from '@/lib/calendario/estadoPublicacao';
 
 interface UpcomingPost {
   id: string;
@@ -130,6 +131,7 @@ export function UpcomingPublications({ compact = false }: UpcomingPublicationsPr
               <div className="space-y-2">
                 {upcomingPosts.map((post) => {
                   const scheduledDate = new Date(post.scheduled_date);
+                  const state = estadoPublicacao(post, scheduledDate);
                   const networks = post.selected_networks || [];
                   const isVideo = post.post_type?.includes('video') || post.post_type?.includes('reel');
                   
@@ -151,7 +153,7 @@ export function UpcomingPublications({ compact = false }: UpcomingPublicationsPr
                             {post.tema || 'Publicação'}
                           </p>
                           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                            <span>{format(scheduledDate, "HH:mm", { locale: pt })}</span>
+                            <span>{state.time} · {state.label}</span>
                             <span>•</span>
                             <span>{formatDistanceToNow(scheduledDate, { locale: pt, addSuffix: true })}</span>
                           </div>
