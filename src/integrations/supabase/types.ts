@@ -2423,6 +2423,34 @@ export type Database = {
           },
         ]
       }
+      md_envios: {
+        Row: {
+          criado_em: string
+          estado: string
+          fechado_em: string | null
+          id: string
+          user_id: string
+          workflow_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          estado?: string
+          fechado_em?: string | null
+          id?: string
+          user_id: string
+          workflow_id: string
+        }
+        Update: {
+          criado_em?: string
+          estado?: string
+          fechado_em?: string | null
+          id?: string
+          user_id?: string
+          workflow_id?: string
+        }
+        Relationships: []
+      }
       md_worker_config: {
         Row: {
           ativo: boolean
@@ -6735,6 +6763,15 @@ export type Database = {
         }[]
       }
       mc_validar_documento: { Args: { _d: Json }; Returns: undefined }
+      md_envio_reservar: {
+        Args: {
+          _desde: string
+          _limite: number
+          _user: string
+          _workflow: string
+        }
+        Returns: string
+      }
       md_reconciliar_acordar: {
         Args: Record<PropertyKey, never>
         Returns: undefined

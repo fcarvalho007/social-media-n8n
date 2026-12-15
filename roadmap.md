@@ -5,9 +5,10 @@
 - [x] Índices únicos, chave privada da confirmação automática e tarefa de 10 em 10 minutos (ligada)
 - [x] Calendário: selo, arrasto bloqueado e eliminar com cancelamento no Zernio
 - [x] MD_DONO_USER_ID preenchido
-- [ ] MD_PUBLICAR_SEGREDO — aguarda o proprietário
-- [ ] so_validar e 422 contra a função instalada — depois do segredo
-- [ ] Carregamento real de um vídeo (até 200 MB) e primeiro envio real — feitos pelo proprietário
+- [x] MD_PUBLICAR_SEGREDO guardado; 401, 422, carregamento de teste e so_validar confirmados na função instalada
+- [x] Registo permanente de envios (repetidos e limite diário não dependem do calendário)
+- [ ] Carregamento de um vídeo grande (até 200 MB) e primeiro envio real — feitos pelo proprietário
+- [ ] Dois ficheiros de teste em motion-director/teste-instalacao/ podem ser apagados — aguarda autorização
 
 ## Envio pela Brevo, em alternativa ao E-goi — 28/11/2026
 - [x] Ligar a Brevo (ligação segura); remetente verificado frederico.carvalho@digitalfc.pt; plano Starter

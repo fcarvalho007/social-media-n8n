@@ -540,6 +540,13 @@
       "when": 1797347708217,
       "tag": "0076_md_publicar_motion_director",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1797348518219,
+      "tag": "0077_md_envios_registo",
+      "breakpoints": true
     }
   ]
 }

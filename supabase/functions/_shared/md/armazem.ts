@@ -38,10 +38,18 @@ export function criarArmazem(sb: Cliente, dono: string): Armazem {
     async postPorId(id) {
       return exigir(await posts().eq("id", id).maybeSingle()) as PostMd | null;
     },
-    async contarEnviosDesde(iso) {
-      const r = await sb.from("posts").select("id", { count: "exact", head: true }).eq("source", FONTE).eq("user_id", dono).gte("created_at", iso);
-      if (r.error) throw new Error(`md contagem: ${r.error.message}`);
-      return r.count ?? 0;
+    async envioAtivo(workflow) {
+      const r = await sb.from("md_envios").select("id", { count: "exact", head: true }).eq("workflow_id", workflow).eq("estado", "ativo");
+      if (r.error) throw new Error(`md envios: ${r.error.message}`);
+      return (r.count ?? 0) > 0;
+    },
+    async reservarEnvio(workflow, desdeIso, limite) {
+      const r = exigir(await sb.rpc("md_envio_reservar", { _user: dono, _workflow: workflow, _desde: desdeIso, _limite: limite }));
+      if (r !== "ok" && r !== "repetido" && r !== "limite") throw new Error("md envios: resposta inesperada");
+      return r;
+    },
+    async fecharEnvio(workflow, estado) {
+      exigir(await sb.from("md_envios").update({ estado, fechado_em: new Date().toISOString() }).eq("workflow_id", workflow).eq("estado", "ativo"));
     },
     async inserirPost(linha) {
       const r = await sb.from("posts").insert(linha).select("id,created_at").single();

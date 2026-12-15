@@ -14,6 +14,7 @@ type Chamada = { metodo: string; caminho: string; corpo?: any; cabecalhos?: Reco
 function montar(responder: (c: Chamada) => RespostaZernio = () => ({ status: 201, dados: { post: { _id: 'z1', status: 'scheduled' } } })) {
   const posts: (PostMd & Record<string, unknown>)[] = [];
   const rascunhos: Record<string, any>[] = [];
+  const envios: { w: string; estado: string; em: string }[] = [];
   const ficheiros: Record<string, { bytes: number; tipo: string }> = {
     [VIDEO]: { bytes: 30_000_000, tipo: 'video/mp4' },
     [CAPA]: { bytes: 400_000, tipo: 'image/jpeg' },
@@ -29,7 +30,14 @@ function montar(responder: (c: Chamada) => RespostaZernio = () => ({ status: 201
     postAtivo: async (w) => posts.find((p) => p.workflow_id === w && ATIVOS.includes(p.status)) ?? null,
     postUltimo: async (w) => [...posts].reverse().find((p) => p.workflow_id === w) ?? null,
     postPorId: async (id) => posts.find((p) => p.id === id) ?? null,
-    contarEnviosDesde: async (iso) => posts.filter((p) => p.created_at >= iso).length,
+    envioAtivo: async (w) => envios.some((e) => e.w === w && e.estado === 'ativo'),
+    reservarEnvio: async (w, desde, limite) => {
+      if (envios.some((e) => e.w === w && e.estado === 'ativo')) return 'repetido';
+      if (envios.filter((e) => e.em >= desde).length >= limite) return 'limite';
+      envios.push({ w, estado: 'ativo', em: agora.toISOString() });
+      return 'ok';
+    },
+    fecharEnvio: async (w, estado) => { envios.filter((e) => e.w === w && e.estado === 'ativo').forEach((e) => { e.estado = estado; }); },
     inserirPost: async (linha) => {
       if (posts.some((p) => p.workflow_id === linha.workflow_id && ATIVOS.includes(p.status))) return 'repetido';
       const p = { ...linha, id: `post-${++n}`, created_at: agora.toISOString(), external_post_ids: {} } as PostMd & Record<string, unknown>;
@@ -210,6 +218,26 @@ describe('md-publicar: envio', () => {
 });
 
 describe('md-publicar: estado e cancelamento', () => {
+  it('eliminar a entrada publicada do calendário não liberta o mesmo vídeo e versão', async () => {
+    const { servico, posts, chamadas } = montar();
+    await servico.tratar(pedido());
+    posts[0].status = 'published';
+    posts.splice(0, 1); // deleted from the calendar
+    const r = await servico.tratar(pedido());
+    expect(r.status).toBe(409);
+    expect(criacoes(chamadas)).toHaveLength(1);
+  });
+
+  it('cancelar liberta a versão mas não devolve o envio ao limite diário', async () => {
+    const { servico, posts } = montar((c) => c.metodo === 'DELETE' ? { status: 200, dados: {} }
+      : c.metodo === 'GET' ? { status: 200, dados: { post: { _id: 'z1', status: 'scheduled', platforms: [] } } }
+      : { status: 201, dados: { post: { _id: 'z1' } } });
+    for (let i = 0; i < 10; i++) expect((await servico.tratar(pedido({ versao: `v${i}` }))).status).toBe(200);
+    expect((await servico.tratar({ op: 'cancelar', video_id: 'ano-2026', versao: 'v0' })).status).toBe(200);
+    expect(posts).toHaveLength(9);
+    expect((await servico.tratar(pedido({ versao: 'v0' }))).status).toBe(429);
+  });
+
   it('«partial» conta como publicada, com as redes falhadas no erro e os links guardados', async () => {
     const zPost = { _id: 'z1', status: 'partial', platforms: [
       { platform: 'linkedin', status: 'published', platformPostUrl: 'https://linkedin.com/p/1', publishedAt: '2026-07-01T18:00:30Z' },

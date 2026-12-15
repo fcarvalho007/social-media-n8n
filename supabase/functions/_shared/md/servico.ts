@@ -25,7 +25,10 @@ export interface Armazem {
   postAtivo(workflow: string): Promise<PostMd | null>;
   postUltimo(workflow: string): Promise<PostMd | null>;
   postPorId(id: string): Promise<PostMd | null>;
-  contarEnviosDesde(iso: string): Promise<number>;
+  /** Permanent send ledger: survives calendar deletions, so duplicates and the daily cap never depend on posts rows. */
+  envioAtivo(workflow: string): Promise<boolean>;
+  reservarEnvio(workflow: string, desdeIso: string, limite: number): Promise<"ok" | "repetido" | "limite">;
+  fecharEnvio(workflow: string, estado: "falhado" | "cancelado"): Promise<void>;
   /** Returns "repetido" when the unique index refuses the row. */
   inserirPost(linha: Record<string, unknown>): Promise<{ id: string; created_at: string } | "repetido">;
   atualizarPost(id: string, campos: Record<string, unknown>): Promise<void>;
@@ -115,6 +118,7 @@ export function criarServico(d: Deps) {
     const campos: Record<string, unknown> = {
       external_post_ids: juntarLinks({ ...(p.external_post_ids ?? {}), getlate: post._id }, m.redes),
     };
+    if (m.status === "failed") await armazem.fecharEnvio(p.workflow_id, "falhado");
     if (m.status) {
       campos.status = m.status;
       campos.error_log = m.erro;
@@ -143,6 +147,7 @@ export function criarServico(d: Deps) {
     // Zernio answered and has no such post: only then, and only after any in-flight request is over, close it.
     if (d.agora().getTime() - new Date(p.created_at).getTime() >= ESPERA_INCERTO_MS) {
       await armazem.atualizarPost(p.id, { status: "failed", failed_at: d.agora().toISOString(), error_log: "O Zernio não confirmou o envio e não tem nenhuma publicação com esta referência. Nada foi publicado." });
+      await armazem.fecharEnvio(p.workflow_id, "falhado");
       p.status = "failed";
     }
     return "por_confirmar";
@@ -187,8 +192,10 @@ export function criarServico(d: Deps) {
 
     const saida = horaDeSaida(p.modo, p.quando, agora);
     const pedido = corpoZernio(p, { video, capa, contas: d.contas, saida });
+    const JA = "Este vídeo e versão já foram enviados. Usa uma versão nova ou cancela o agendamento.";
     const ativo = await armazem.postAtivo(workflow);
     if (ativo) throw conflito(ativo);
+    if (await armazem.envioAtivo(workflow)) throw new ErroMd(409, "ja_enviado", JA);
 
     if (p.so_validar) {
       const r = await zernio("POST", "/v1/tools/validate/post", pedido);
@@ -196,10 +203,11 @@ export function criarServico(d: Deps) {
       return ok({ validado: r.dados?.valid !== false, quando: saida.toISOString(), redes: p.redes, resultado: r.dados });
     }
 
-    if (await armazem.contarEnviosDesde(inicioDoDiaLisboa(agora).toISOString()) >= LIMITE_DIA) {
-      throw new ErroMd(429, "limite_diario", `Limite de ${LIMITE_DIA} envios por dia atingido. Tenta amanhã.`);
-    }
+    const reserva = await armazem.reservarEnvio(workflow, inicioDoDiaLisboa(agora).toISOString(), LIMITE_DIA);
+    if (reserva === "limite") throw new ErroMd(429, "limite_diario", `Limite de ${LIMITE_DIA} envios por dia atingido. Tenta amanhã.`);
+    if (reserva === "repetido") throw new ErroMd(409, "ja_enviado", JA);
 
+    // Nothing has left the Hub yet: if the row cannot be written, release the reservation.
     const linha = await armazem.inserirPost({
       user_id: d.dono, post_type: "video", origin_mode: "manual", source: FONTE, workflow_id: workflow,
       tema: p.titulo, caption: p.legenda, linkedin_body: legendaLinkedin, selected_networks: p.redes,
@@ -209,6 +217,7 @@ export function criarServico(d: Deps) {
       publish_metadata: { origem: FONTE, video_id: p.video_id, versao: p.versao, modo: p.modo, feito_com_ia: p.feito_com_ia, legendas_por_rede: p.legendas_por_rede, youtube_titulo: p.youtube_titulo ?? null },
     });
     if (linha === "repetido") {
+      await armazem.fecharEnvio(workflow, "falhado");
       const outro = await armazem.postAtivo(workflow);
       throw outro ? conflito(outro) : new ErroMd(409, "ja_enviado", "Este vídeo e versão já foram enviados.");
     }
@@ -224,6 +233,7 @@ export function criarServico(d: Deps) {
     const falhar = async (): Promise<never> => {
       const erro = textoErro(r);
       await armazem.atualizarPost(post.id, { status: "failed", failed_at: d.agora().toISOString(), error_log: erro });
+      await armazem.fecharEnvio(workflow, "falhado");
       throw new ErroMd(r.status && r.status >= 400 && r.status < 500 ? r.status : 502, "zernio_recusou", erro, { id: post.id, detalhe: r.dados ?? null });
     };
     if (r.status !== null && DEFINITIVOS.has(r.status)) await falhar();
@@ -259,6 +269,7 @@ export function criarServico(d: Deps) {
     if (p.status === "published") throw new ErroMd(409, "ja_publicado", "Já foi publicado; não pode ser cancelado.", resumo(p, typeof s === "object" ? s : null));
     if (s === "desaparecido" && p.status === "scheduled") {
       await armazem.apagarPost(p.id);
+      await armazem.fecharEnvio(p.workflow_id, "cancelado");
       return ok({ id: p.id, cancelado: true, aviso: "Já não existia no Zernio." });
     }
     const idZernio = typeof p.external_post_ids?.getlate === "string" ? p.external_post_ids.getlate : null;
@@ -274,6 +285,7 @@ export function criarServico(d: Deps) {
       throw new ErroMd(502, "cancelamento_falhou", `O Zernio não cancelou: ${textoErro(r)}`);
     }
     await armazem.apagarPost(p.id);
+    await armazem.fecharEnvio(p.workflow_id, "cancelado");
     return ok({ id: p.id, cancelado: true });
   }
 
