@@ -1,6 +1,8 @@
 # Roadmap
 
 ## Motion Director → redes pelo Hub (md-publicar) — 15/12/2026
+- [x] Autenticação: trim do segredo, substituição segura e reinstalação de md-publicar; testes com valores fictícios
+- [ ] Confirmar chave correta a partir do Motion Director com so_validar — aguarda o proprietário
 - [x] Funções md-publicar e md-cancelar instaladas; contas num só sítio; sincronização ignora estas publicações
 - [x] Índices únicos, chave privada da confirmação automática e tarefa de 10 em 10 minutos (ligada)
 - [x] Calendário: selo, arrasto bloqueado e eliminar com cancelamento no Zernio
