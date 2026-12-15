@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ status: 405, corpo: { ok: false, erro: "Só POST.", codigo: "metodo" } });
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
-  const segredo = Deno.env.get("MD_PUBLICAR_SEGREDO") ?? "";
+  const segredo = (Deno.env.get("MD_PUBLICAR_SEGREDO") ?? "").trim();
   const script = segredo.length >= 32 && igual(req.headers.get("x-md-chave") ?? "", segredo);
   let worker = false;
   if (!script) {
