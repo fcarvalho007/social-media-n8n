@@ -4,6 +4,7 @@
 - [x] Funções md-publicar e md-cancelar instaladas; contas num só sítio; sincronização ignora estas publicações
 - [x] Índices únicos, chave privada da confirmação automática e tarefa de 10 em 10 minutos (ligada)
 - [x] Calendário: selo, arrasto bloqueado e eliminar com cancelamento no Zernio
+- [x] Calendário: edição normal indisponível; modal e arrasto verificados no ecrã, em computador e telemóvel, com dados simulados e sem escritas
 - [x] MD_DONO_USER_ID preenchido
 - [x] MD_PUBLICAR_SEGREDO guardado; 401, 422, carregamento de teste e so_validar confirmados na função instalada
 - [x] Registo permanente de envios (repetidos e limite diário não dependem do calendário)

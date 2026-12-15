@@ -7,7 +7,7 @@ import { pt } from 'date-fns/locale';
 import { supabase } from '@/integrations/supabase/client';
 import { Badge } from '@/components/ui/badge';
 import { FunctionsHttpError } from '@supabase/supabase-js';
-import { AVISO_ARRASTAR_MD, ehMotionDirector, exigeCancelamentoRemoto } from '@/lib/calendario/motionDirector';
+import { AVISO_ARRASTAR_MD, ehMotionDirector, exigeCancelamentoRemoto, permiteEdicaoNoHub } from '@/lib/calendario/motionDirector';
 import { Card } from '@/components/ui/card';
 import { toast } from 'sonner';
 import { logger } from '@/lib/logger';
@@ -1872,6 +1872,12 @@ const Calendar = () => {
                 </div>
               )}
 
+              {!permiteEdicaoNoHub(selectedEvent.resource) && (
+                <p className="text-sm text-muted-foreground">
+                  A edição e a alteração da data fazem-se no Motion Director.
+                </p>
+              )}
+
               <div className="flex flex-col sm:flex-row gap-2">
                 <Button
                   variant="destructive"
@@ -1894,23 +1900,25 @@ const Calendar = () => {
                 >
                   Fechar
                 </Button>
-                <Button
-                  className="w-full sm:flex-1"
-                  onClick={() => {
-                    if (selectedEvent.resource.status === 'draft') {
-                      navigate(`/manual-create?draft=${selectedEvent.id}`);
-                    } else {
-                      const path =
-                        selectedEvent.resource.content_type === 'stories'
-                          ? `/review-story/${selectedEvent.id}`
-                          : `/review/${selectedEvent.id}`;
-                      navigate(path);
-                    }
-                    setSelectedEvent(null);
-                  }}
-                >
-                  Editar
-                </Button>
+                {permiteEdicaoNoHub(selectedEvent.resource) && (
+                  <Button
+                    className="w-full sm:flex-1"
+                    onClick={() => {
+                      if (selectedEvent.resource.status === 'draft') {
+                        navigate(`/manual-create?draft=${selectedEvent.id}`);
+                      } else {
+                        const path =
+                          selectedEvent.resource.content_type === 'stories'
+                            ? `/review-story/${selectedEvent.id}`
+                            : `/review/${selectedEvent.id}`;
+                        navigate(path);
+                      }
+                      setSelectedEvent(null);
+                    }}
+                  >
+                    Editar
+                  </Button>
+                )}
               </div>
             </div>
           )}
