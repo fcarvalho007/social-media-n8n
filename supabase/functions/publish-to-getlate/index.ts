@@ -1,21 +1,13 @@
 import { recusaDefinitiva, mensagemRecusa } from '../_shared/getlate-recusa.ts';
 import { exigirEditor, reservarSocial, concluirSocial, erroSocial } from '../_shared/social-seguro.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.98.0';
+import { GETLATE_ACCOUNTS } from '../_shared/getlate-contas.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-// Getlate.dev Account IDs (obtained from GET /v1/accounts)
-const GETLATE_ACCOUNTS: Record<string, string> = {
-  instagram: '695d76684207e06f4ca84330', // @frederico.m.carvalho (reconectado 07/01/2025)
-  linkedin: '68fb951d8bbca9c10cbfef93',  // Frederico Carvalho
-  youtube: '69344efdf43160a0bc99a480',   // fredericocarvalho
-  facebook: '69344f55f43160a0bc99a481',  // fredericodigital
-  tiktok: '69344fdef43160a0bc99a484',    // frederico.m.carvalho
-  googlebusiness: '69666ca62b6dfd227e11c220', // @Frederico Carvalho (reconectado 13/01/2026)
-};
 
 // Map format to base network
 const FORMAT_TO_NETWORK: Record<string, string> = {

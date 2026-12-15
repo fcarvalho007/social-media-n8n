@@ -6,6 +6,8 @@ import { format, parse, startOfWeek, getDay, isToday, isSameMonth, startOfMonth,
 import { pt } from 'date-fns/locale';
 import { supabase } from '@/integrations/supabase/client';
 import { Badge } from '@/components/ui/badge';
+import { FunctionsHttpError } from '@supabase/supabase-js';
+import { AVISO_ARRASTAR_MD, ehMotionDirector, exigeCancelamentoRemoto } from '@/lib/calendario/motionDirector';
 import { Card } from '@/components/ui/card';
 import { toast } from 'sonner';
 import { logger } from '@/lib/logger';
@@ -60,6 +62,7 @@ interface ScheduledPost {
   recovery_token?: string;
   selected_networks?: string[];
   external_post_ids?: Record<string, string>;
+  source?: string | null;
 }
 
 // Video URL detection
@@ -364,7 +367,7 @@ const Calendar = () => {
         // Query 1: All posts with scheduled_date (past and future)
         supabase
           .from('posts')
-          .select('id, tema, content_type, status, scheduled_date, reviewed_at, created_at, published_at, template_a_images, cover_image_url, media_items, media_urls_backup, error_log, failed_at, recovery_token, selected_networks, external_post_ids')
+          .select('id, tema, content_type, status, scheduled_date, reviewed_at, created_at, published_at, template_a_images, cover_image_url, media_items, media_urls_backup, error_log, failed_at, recovery_token, selected_networks, external_post_ids, source')
           .not('scheduled_date', 'is', null)
           .in('status', ['approved', 'published', 'failed', 'scheduled', 'waiting_for_approval', 'pending', 'publishing', 'requires_attention'])
           .order('scheduled_date', { ascending: false })
@@ -372,7 +375,7 @@ const Calendar = () => {
         // Query 2: Recent posts without scheduled_date (last 6 months)
         supabase
           .from('posts')
-          .select('id, tema, content_type, status, scheduled_date, reviewed_at, created_at, published_at, template_a_images, cover_image_url, media_items, media_urls_backup, error_log, failed_at, recovery_token, selected_networks, external_post_ids')
+          .select('id, tema, content_type, status, scheduled_date, reviewed_at, created_at, published_at, template_a_images, cover_image_url, media_items, media_urls_backup, error_log, failed_at, recovery_token, selected_networks, external_post_ids, source')
           .is('scheduled_date', null)
           .in('status', ['approved', 'published', 'failed', 'waiting_for_approval', 'pending', 'publishing', 'requires_attention'])
           .gte('created_at', sixMonthsAgo)
@@ -444,7 +447,7 @@ const Calendar = () => {
         if (draft.scheduled_date) {
           // Combine scheduled_date with scheduled_time if available
           const dateStr = draft.scheduled_date;
-          const timeStr = draft.scheduled_time || '12:00';
+          const timeStr = (draft.scheduled_time || '12:00').slice(0, 5); // the column returns HH:mm:ss
           eventDate = new Date(`${dateStr}T${timeStr}:00`);
         } else if (draft.created_at) {
           eventDate = new Date(draft.created_at);
@@ -731,6 +734,15 @@ const Calendar = () => {
       if (isDraft) {
         const { error } = await supabase.from('posts_drafts').delete().eq('id', id);
         if (error) throw error;
+      } else if (selectedEvent && selectedEvent.id === id && exigeCancelamentoRemoto(selectedEvent.resource)) {
+        // Cancel in Zernio first; the server removes the Hub record only after that succeeds.
+        const { error } = await supabase.functions.invoke('md-cancelar', { body: { post_id: id } });
+        if (error) {
+          const detalhe = error instanceof FunctionsHttpError ? await error.context.json().catch(() => null) : null;
+          toast.error(detalhe?.erro || 'Não foi possível cancelar no Zernio. A publicação continua agendada.');
+          fetchScheduledContent();
+          return;
+        }
       } else {
         const table: 'posts' | 'stories' = contentType === 'stories' ? 'stories' : 'posts';
         const { error } = await supabase.from(table).delete().eq('id', id);
@@ -758,6 +770,10 @@ const Calendar = () => {
 
   const handleEventDrop = useCallback(
     async ({ event, start }: { event: CalendarEvent; start: Date }) => {
+      if (ehMotionDirector(event.resource)) {
+        toast.info(AVISO_ARRASTAR_MD);
+        return;
+      }
       try {
         const isDraft = event.resource.status === 'draft';
         
@@ -959,6 +975,9 @@ const Calendar = () => {
               : <LayoutGrid className="w-4 h-4 shrink-0" aria-hidden="true" />)}
           <span className="text-xs truncate font-medium">{event.title || 'Publicação'}</span>
         </div>
+        {ehMotionDirector(event.resource) && viewMode !== 'compact' && (
+          <span className="mt-0.5 inline-block rounded bg-background/70 px-1 text-[9px] font-semibold uppercase tracking-wide text-foreground">Motion Director</span>
+        )}
       </div>
     );
   };
@@ -1637,6 +1656,7 @@ const Calendar = () => {
                       </>
                     )}
                   </Badge>
+                  {ehMotionDirector(selectedEvent.resource) && <Badge variant="outline">Motion Director</Badge>}
                   <div className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
                     <Clock className="h-3.5 w-3.5" />
                     {selectedState?.time}
@@ -1857,7 +1877,9 @@ const Calendar = () => {
                   variant="destructive"
                   className="w-full sm:flex-1"
                   onClick={() => {
-                    if (confirm('Tem a certeza que deseja eliminar esta publicação?')) {
+                    if (confirm(exigeCancelamentoRemoto(selectedEvent.resource)
+                      ? 'Esta publicação veio do Motion Director e está agendada. Eliminar cancela também o agendamento nas redes. Continuar?'
+                      : 'Tem a certeza que deseja eliminar esta publicação?')) {
                       handleDelete(selectedEvent.id, selectedEvent.resource.content_type);
                     }
                   }}

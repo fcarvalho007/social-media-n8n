@@ -1,5 +1,14 @@
 # Roadmap
 
+## Motion Director → redes pelo Hub (md-publicar) — 15/12/2026
+- [x] Funções md-publicar e md-cancelar instaladas; contas num só sítio; sincronização ignora estas publicações
+- [x] Índices únicos, chave privada da confirmação automática e tarefa de 10 em 10 minutos (ligada)
+- [x] Calendário: selo, arrasto bloqueado e eliminar com cancelamento no Zernio
+- [x] MD_DONO_USER_ID preenchido
+- [ ] MD_PUBLICAR_SEGREDO — aguarda o proprietário
+- [ ] so_validar e 422 contra a função instalada — depois do segredo
+- [ ] Carregamento real de um vídeo (até 200 MB) e primeiro envio real — feitos pelo proprietário
+
 ## Envio pela Brevo, em alternativa ao E-goi — 28/11/2026
 - [x] Ligar a Brevo (ligação segura); remetente verificado frederico.carvalho@digitalfc.pt; plano Starter
 - [x] Escolha «Serviço de envio» (E-goi/Brevo) na janela de envio; listas Brevo em Definições

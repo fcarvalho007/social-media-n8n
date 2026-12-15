@@ -1,30 +1,18 @@
 import { exigirEditor, erroSocial } from '../_shared/social-seguro.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.98.0';
+import { ACCOUNT_TO_PLATFORM } from '../_shared/getlate-contas.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-// Getlate.dev Account IDs
-const GETLATE_ACCOUNTS: Record<string, string> = {
-  instagram: '695d76684207e06f4ca84330', // @frederico.m.carvalho (reconectado 07/01/2025)
-  linkedin: '68fb951d8bbca9c10cbfef93',
-  youtube: '69344efdf43160a0bc99a480',
-  facebook: '69344f55f43160a0bc99a481',
-  tiktok: '69344fdef43160a0bc99a484',
-  googlebusiness: '69666ca62b6dfd227e11c220', // @Frederico Carvalho (reconectado 13/01/2026)
-};
-
-// Reverse map: account ID -> platform name
-const ACCOUNT_TO_PLATFORM: Record<string, string> = Object.fromEntries(
-  Object.entries(GETLATE_ACCOUNTS).map(([k, v]) => [v, k])
-);
 
 interface GetlatePost {
   _id: string;
   content: string;
   status: 'draft' | 'scheduled' | 'queued' | 'published' | 'failed';
+  externalId?: string;
   scheduledFor?: string;
   publishedAt?: string;
   createdAt: string;
@@ -176,8 +164,13 @@ Deno.serve(async (req) => {
     let syncedMedia = 0;
     const errors: string[] = [...fetchErrors];
 
+    // Motion Director publications are owned by md-publicar: syncing them here would duplicate or rewrite them.
+    const { data: linhasMd } = await supabase.from('posts').select('external_post_ids').eq('source', 'motion_director');
+    const idsMd = new Set((linhasMd ?? []).map((l: { external_post_ids: { getlate?: string } | null }) => l.external_post_ids?.getlate).filter(Boolean));
+
     for (const getlatePost of allGetlatePosts) {
       try {
+        if (getlatePost.externalId?.startsWith('motion-director:') || idsMd.has(getlatePost._id)) continue;
         // Map Getlate status to our status
         let status = 'published';
         if (getlatePost.status === 'scheduled') status = 'scheduled';

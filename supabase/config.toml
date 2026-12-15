@@ -124,3 +124,12 @@ verify_jwt = false
 
 [functions.hub-editorial-worker]
 verify_jwt = false
+
+# Motion Director: script-only endpoint. Auth is the x-md-chave shared secret (or the private
+# cron key for «reconciliar»), checked in code; the owner comes from a server secret.
+[functions.md-publicar]
+verify_jwt = false
+
+# Calendar cancel for Motion Director rows: owner session validated in code.
+[functions.md-cancelar]
+verify_jwt = false

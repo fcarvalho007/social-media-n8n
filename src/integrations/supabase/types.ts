@@ -2423,6 +2423,28 @@ export type Database = {
           },
         ]
       }
+      md_worker_config: {
+        Row: {
+          ativo: boolean
+          id: boolean
+          token: string
+          url: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          id?: boolean
+          token: string
+          url: string
+        }
+        Update: {
+          ativo?: boolean
+          id?: boolean
+          token?: string
+          url?: string
+        }
+        Relationships: []
+      }
       media_library: {
         Row: {
           ai_prompt: string | null
@@ -6713,6 +6735,10 @@ export type Database = {
         }[]
       }
       mc_validar_documento: { Args: { _d: Json }; Returns: undefined }
+      md_reconciliar_acordar: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       nl_contar_dados_antigos: { Args: { _dias?: number }; Returns: Json }
       nl_conteudos_guardar_versao: {
         Args: {

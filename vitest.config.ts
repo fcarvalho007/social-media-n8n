@@ -18,6 +18,7 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
       // Deno's pinned npm specifier is resolved only by the test runner; production stays pinned.
       'npm:@supabase/supabase-js@2.57.4': '@supabase/supabase-js',
+      'npm:zod@3.25.76': 'zod',
     },
   },
 });

@@ -533,6 +533,13 @@
       "when": 1796999614990,
       "tag": "0075_social_reserva_repetir_recusado",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1797347708217,
+      "tag": "0076_md_publicar_motion_director",
+      "breakpoints": true
     }
   ]
 }
