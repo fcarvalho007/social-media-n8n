@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { shouldOpenPublicationHistory } from '@/lib/manual-create/publicationCompletion';
 import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PostFormat, getNetworkFromFormat, getFormatConfig } from '@/types/social';
@@ -226,9 +228,24 @@ export default function ManualCreate() {
     isPublishing: publishing, 
     publish: executePublish, 
     resetProgress,
+    getCompletedPublication,
     cancelPublishing
   } = usePublishWithProgress();
   
+  const publicationQueryClient = useQueryClient();
+  const lastRedirectedPublicationRef = useRef<string | null>(null);
+  const handlePublishComplete = useCallback(async () => {
+    const completed = getCompletedPublication();
+    if (!shouldOpenPublicationHistory(completed, lastRedirectedPublicationRef.current)) return;
+    lastRedirectedPublicationRef.current = completed.id;
+    await Promise.all([
+      publicationQueryClient.invalidateQueries({ queryKey: ['publication-attempts'] }),
+      publicationQueryClient.invalidateQueries({ queryKey: ['publication-posts'] }),
+    ]);
+    resetProgress();
+    navigate('/publication-history?tab=all');
+  }, [getCompletedPublication, publicationQueryClient, resetProgress, navigate]);
+
   // State for cancellation
   const [isCancellingPublish, setIsCancellingPublish] = useState(false);
   
@@ -742,6 +759,7 @@ export default function ManualCreate() {
       setPendingPublishParams(params);
     },
     onNavigateAfterSubmit: () => navigate('/calendar'),
+    onPublishComplete: handlePublishComplete,
   });
   const { saving, submitting } = orchestrator;
   const handleSaveDraft = orchestrator.saveDraft;
@@ -1834,6 +1852,7 @@ export default function ManualCreate() {
             setPendingPublishParams(null);
             if (result === true) {
               await refreshQuota();
+              await handlePublishComplete();
             }
           }
         }}

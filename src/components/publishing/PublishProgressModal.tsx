@@ -55,6 +55,7 @@ export interface PlatformResult {
 }
 
 export interface PublishProgress {
+  isScheduled?: boolean;
   phase1: {
     status: Phase1Status;
     progress: number;
@@ -482,7 +483,7 @@ export function PublishProgressModal({
     if (!isComplete) {
       return {
         icon: <Loader2 className="h-8 w-8 text-white animate-spin" />,
-        title: isPhase1Active ? 'A enviar ficheiros...' : 'A publicar...',
+        title: isPhase1Active ? 'A enviar ficheiros...' : progress.isScheduled ? 'A agendar...' : 'A publicar...',
         bgColor: 'bg-primary',
         showProgress: true,
       };
@@ -491,7 +492,7 @@ export function PublishProgressModal({
     if (allSuccess) {
       return {
         icon: <PartyPopper className="h-8 w-8 text-white" />,
-        title: 'Publicado com sucesso!',
+        title: progress.isScheduled ? 'Publicação agendada' : 'Publicado com sucesso!',
         bgColor: 'bg-gradient-to-br from-green-400 to-emerald-600',
         showProgress: false,
       };
@@ -500,7 +501,7 @@ export function PublishProgressModal({
     if (hasPartialSuccess) {
       return {
         icon: <AlertCircle className="h-8 w-8 text-white" />,
-        title: `Publicado em ${summary.successCount} de ${summary.totalPlatforms}`,
+        title: `${progress.isScheduled ? 'Agendado' : 'Publicado'} em ${summary.successCount} de ${summary.totalPlatforms}`,
         bgColor: 'bg-gradient-to-br from-amber-400 to-orange-600',
         showProgress: false,
       };

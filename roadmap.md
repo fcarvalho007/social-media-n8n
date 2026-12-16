@@ -1,5 +1,14 @@
 # Roadmap
 
+## Após agendar, abrir o Histórico — 16/12/2026
+- [x] Distinguir a tentativa submetida e abrir o Histórico só após sucesso total e conclusão local, incluindo duplicados/compressão
+- [x] Texto do modal adequado ao agendamento e atualização das consultas do Histórico
+- [x] 30 testes: regra de saída, progresso real, calendário e diagnósticos; compilação OK
+- [x] Oito percursos no ecrã: sucesso, hoje, parcial, falha, imediato, duplicados, compressão e 375 px; escritas simuladas, sem envios reais
+- [x] Revisão independente: corrigido reconhecimento de hora futura no próprio dia; preservado resumo parcial após confirmação
+- [x] Registados avisos anteriores: lint nos ficheiros existentes e avisos de acessibilidade/ref no ecrã; fora desta intervenção
+- [ ] Disponibilizar na app publicada — aguarda autorização expressa
+
 ## Motion Director → redes pelo Hub (md-publicar) — 15/12/2026
 - [x] Autenticação: trim do segredo, substituição segura e reinstalação de md-publicar; testes com valores fictícios
 - [ ] Confirmar chave correta a partir do Motion Director com so_validar — aguarda o proprietário

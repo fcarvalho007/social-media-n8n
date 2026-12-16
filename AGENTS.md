@@ -38,3 +38,4 @@
 
 - Motion Director sends go only through md-publicar (script secret, owner from a server secret): the posts row, unique while publishing/scheduled/published, is the durable reservation written before the single multi-network Zernio call; an unanswered call is reconciled by externalId and never resent. sync-getlate-posts skips these posts and the calendar cancels them through md-cancelar, never by deleting or moving the row locally.
 - Getlate/Zernio account ids live only in supabase/functions/_shared/getlate-contas.ts; one place to update when an account is reconnected.
+- Scheduling navigation uses a settled attempt snapshot, never the boolean publishing result alone; shared completion gating preserves partial errors and waits for draft/quota cleanup before refreshing History.

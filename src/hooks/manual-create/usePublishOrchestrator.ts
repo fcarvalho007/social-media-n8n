@@ -103,6 +103,7 @@ interface OrchestratorParams {
   setValidationSheetOpen: (v: boolean) => void;
   onDuplicateDetected: (warning: DuplicateInfo, params: PublishParams) => void;
   onNavigateAfterSubmit: () => void;
+  onPublishComplete: () => Promise<void>;
 }
 
 /**
@@ -147,6 +148,7 @@ export function usePublishOrchestrator(params: OrchestratorParams) {
     setValidationSheetOpen,
     onDuplicateDetected,
     onNavigateAfterSubmit,
+    onPublishComplete,
   } = params;
 
   const [saving, setSaving] = useState(false);
@@ -695,12 +697,13 @@ export function usePublishOrchestrator(params: OrchestratorParams) {
     if (result === true) {
       await consumeCurrentDraft();
       await quota.refresh();
+      await onPublishComplete();
     }
   }, [
     selectedFormats, smartValidation.canPublish, mediaFiles, selectedNetworks,
     compression, quota, caption, scheduledDate, time, scheduleAsap, prepareStoryLink,
     recoveredPostId, useSeparateCaptions, networkCaptions, networkOptions, rawTranscription, aiMetadata, executePublish,
-    setValidationSheetOpen, onDuplicateDetected, consumeCurrentDraft, navigate,
+    setValidationSheetOpen, onDuplicateDetected, consumeCurrentDraft, navigate, onPublishComplete,
   ]);
 
   // ── Wrappers com gating de smart-validation ────────────────────────────

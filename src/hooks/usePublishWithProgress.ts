@@ -1,3 +1,4 @@
+import { isScheduledPublication, type CompletedPublication } from '@/lib/manual-create/publicationCompletion';
 import {getMarca} from '@/services/estudio';
 import { useState, useCallback, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -210,6 +211,8 @@ export function usePublishWithProgress() {
   const [progress, setProgress] = useState<PublishProgress>(initialProgress);
   const [isPublishing, setIsPublishing] = useState(false);
   const [shouldCancel, setShouldCancel] = useState(false);
+  const completedPublicationRef = useRef<CompletedPublication | null>(null);
+  const getCompletedPublication = useCallback(() => completedPublicationRef.current, []);
   
   // Use ref for publishing lock - more reliable than state for preventing race conditions
   const publishingLockRef = useRef(false);
@@ -327,6 +330,8 @@ export function usePublishWithProgress() {
     }
     
     // Acquire lock IMMEDIATELY
+    completedPublicationRef.current = null;
+    const isScheduledAttempt = isScheduledPublication(scheduleAsap, scheduledDate, time ?? '12:00');
     publishingLockRef.current = true;
     lastPublishSessionRef.current = publishSessionId;
     setIsPublishing(true);
@@ -371,6 +376,7 @@ export function usePublishWithProgress() {
     });
     
     setProgress({
+      isScheduled: isScheduledAttempt,
       phase1: { status: 'uploading', progress: 0, message: 'A preparar ficheiros...' },
       phase2: { status: 'waiting', progress: 0, message: 'A aguardar envio...', platforms: initialPlatforms },
       summary: { totalPlatforms: consolidatedFormats.length, successCount: 0, failedCount: 0 },
@@ -465,7 +471,7 @@ export function usePublishWithProgress() {
                        consolidatedFormats.some(f => f.includes('video') || f.includes('reel') || f.includes('shorts')) ? 'video' : 'image';
       
       // Determine if this is a scheduled post (future date + not ASAP)
-      const isScheduledForLater = !scheduleAsap && scheduledDate && scheduledDate > new Date();
+      const isScheduledForLater = isScheduledAttempt;
       const initialStatus = isScheduledForLater ? 'scheduled' : 'publishing';
       
       console.log(`[usePublishWithProgress] Publication mode: ${isScheduledForLater ? 'SCHEDULED' : 'IMMEDIATE'}, status: ${initialStatus}`);
@@ -1071,7 +1077,7 @@ if (imageUrlsForPdf.length > 0) {
       const hasFailed = failedFormats.length > 0;
       
       // Determine final status - consider if this was a scheduled post
-      const isScheduledPost = !scheduleAsap && scheduledDate && scheduledDate > new Date();
+      const isScheduledPost = isScheduledAttempt;
       let finalStatus = isScheduledPost ? 'scheduled' : 'published';
       if (!hasSuccess && hasFailed) {
         finalStatus = 'failed';
@@ -1129,6 +1135,7 @@ if (imageUrlsForPdf.length > 0) {
         }
       }
       
+      let persisted = false;
       if (createdPostId) {
         // Update existing post record
         // Build error_log for partial or total failures
@@ -1173,6 +1180,7 @@ if (imageUrlsForPdf.length > 0) {
           if (updateError) {
             console.error('[usePublishWithProgress] DB update error:', updateError.message);
           } else {
+            persisted = true;
             console.log('[usePublishWithProgress] Post updated successfully');
             
             // Clear calendar cache to force refresh
@@ -1189,6 +1197,24 @@ if (imageUrlsForPdf.length > 0) {
         }
       }
       
+      // Verification may temporarily replace a terminal platform state with 'publishing'.
+      // Restore the final summary without losing individual errors.
+      updatePhase2(
+        hasFailed ? (hasSuccess ? 'partial' : 'error') : (hasSuccess ? 'success' : 'error'),
+        100,
+        hasSuccess
+          ? `${isScheduledAttempt ? 'Agendado' : 'Publicado'} em ${successfulFormats.length} de ${finalResults.length} plataformas`
+          : 'Falha na publicação',
+      );
+      completedPublicationRef.current = {
+        id: publishSessionId,
+        scheduled: isScheduledAttempt && finalStatus === 'scheduled',
+        persisted,
+        total: finalResults.length,
+        succeeded: successfulFormats.length,
+        failed: failedFormats.length,
+      };
+
       // Release lock
       publishingLockRef.current = false;
       setIsPublishing(false);
@@ -1227,6 +1253,7 @@ if (imageUrlsForPdf.length > 0) {
   
   // Reset progress
   const resetProgress = useCallback(() => {
+    completedPublicationRef.current = null;
     setProgress(initialProgress);
     publishingLockRef.current = false;
     setIsPublishing(false);
@@ -1240,6 +1267,7 @@ if (imageUrlsForPdf.length > 0) {
   
   return {
     progress,
+    getCompletedPublication,
     isPublishing,
     publish,
     resetProgress,
