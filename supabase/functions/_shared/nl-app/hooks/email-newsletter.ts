@@ -147,6 +147,13 @@ async function handler(request: Request): Promise<Response> {
     });
   }
 
+  if (process.env.CLOUDMAILIN_ENTRADA_SUSPENSA === "1") {
+    return new Response("Entrada de email temporariamente suspensa", {
+      status: 503,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
+
   const payload = await extrairPayload(request);
   if (!payload) {
     return new Response(JSON.stringify({ ok: false, mensagem: "Payload inválido" }), {
