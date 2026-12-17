@@ -9,6 +9,8 @@
 //   POST /unsubscribe?t=          RFC 8058 one-click, signed token required
 //   GET  /unsubscribe?t=          redirect to the management page
 import { basePublica } from "../_shared/nl-publico-config.ts";
+import { encaminharSubscricaoHistorica, PonteSubscricaoIndisponivel } from "../_shared/nl-subscricao-ponte-origem.ts";
+import type { Accao } from "../_shared/nl-app/lib/subscricao.server.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -75,16 +77,22 @@ Deno.serve(async (req) => {
 
     if (a === "subscricao" && req.method === "POST") {
       const corpo = await req.json().catch(() => null) as { t?: unknown; accao?: unknown; motivo?: unknown } | null;
-      if (!tokenValido(corpo?.t)) return json({ ok: false, mensagem: "Ligação inválida ou incompleta." }, 400);
+      const t = corpo?.t;
+      if (!tokenValido(t)) return json({ ok: false, mensagem: "Ligação inválida ou incompleta." }, 400);
       const sub = await import("../_shared/nl-app/lib/subscricao.server.ts");
       // Forged/tampered signature: rejected before any lookup, with no subscription state in the reply.
-      if (!sub.lerToken(corpo!.t as string)) return json({ ok: false, mensagem: "Ligação inválida ou incompleta." }, 400);
-      if (b === "estado") return json(await sub.estadoSubscricao(corpo!.t as string));
+      const email = sub.lerToken(t);
+      if (!email) return json({ ok: false, mensagem: "Ligação inválida ou incompleta." }, 400);
+      if (b === "estado") {
+        return json(await encaminharSubscricaoHistorica({ email, accao: "estado", motivo: null, origem: "pagina" }) ??
+          await sub.estadoSubscricao(t));
+      }
       if (b === "accao") {
-        const accao = String(corpo?.accao ?? "");
+        const accao = String(corpo?.accao ?? "") as Accao;
         if (!ACCOES.has(accao)) return json({ ok: false, mensagem: "Acção inválida." }, 400);
         const motivo = typeof corpo?.motivo === "string" ? corpo.motivo.slice(0, 500) : null;
-        return json(await sub.aplicarAccao({ token: corpo!.t as string, email: null, accao: accao as "cancelar", motivo, origem: "pagina" }));
+        return json(await encaminharSubscricaoHistorica({ email, accao, motivo, origem: "pagina" }) ??
+          await sub.aplicarAccao({ token: t, email: null, accao, motivo, origem: "pagina" }));
       }
       return json({ error: "Desconhecido" }, 404);
     }
@@ -107,14 +115,24 @@ Deno.serve(async (req) => {
         // Signed token only: an e-mail address alone never cancels a subscription.
         if (!tokenValido(t)) return new Response("Pedido inválido", { status: 400 });
         const { aplicarAccao, lerToken } = await import("../_shared/nl-app/lib/subscricao.server.ts");
-        if (!lerToken(t)) return new Response("Pedido inválido", { status: 400 });
-        const r = await aplicarAccao({ token: t, email: null, accao: "cancelar", motivo: "Cancelamento de um clique no cliente de email", origem: "um_clique" });
-        return new Response(r.ok ? "OK" : "Pedido inválido", { status: r.ok ? 200 : 400 });
+        const email = lerToken(t);
+        if (!email) return new Response("Pedido inválido", { status: 400 });
+        const motivo = "Cancelamento de um clique no cliente de email";
+        const r = await encaminharSubscricaoHistorica({ email, accao: "cancelar", motivo, origem: "um_clique" }) ??
+          await aplicarAccao({ token: t, email: null, accao: "cancelar", motivo, origem: "um_clique" });
+        return new Response(r.ok ? "OK" : "Pedido inválido", {
+          status: r.ok ? 200 : 400, headers: { "Cache-Control": "no-store" },
+        });
       }
     }
 
     return json({ error: "Desconhecido" }, 404);
   } catch (e) {
+    if (e instanceof PonteSubscricaoIndisponivel) {
+      const resposta = json({ ok: false, mensagem: e.message }, 503);
+      resposta.headers.set("Retry-After", "60");
+      return resposta;
+    }
     console.error("[nl-publico] erro:", (e as Error).message);
     return json({ error: "Erro interno" }, 500);
   }
