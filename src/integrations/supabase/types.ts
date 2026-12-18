@@ -3542,6 +3542,7 @@ export type Database = {
           campo_token_nome: string | null
           created_at: string
           egoi_lista_id: string
+          fornecedor: string
           id: string
           nome: string
           ordem: number
@@ -3554,6 +3555,7 @@ export type Database = {
           campo_token_nome?: string | null
           created_at?: string
           egoi_lista_id: string
+          fornecedor?: string
           id?: string
           nome: string
           ordem?: number
@@ -3565,6 +3567,7 @@ export type Database = {
           campo_token_nome?: string | null
           created_at?: string
           egoi_lista_id?: string
+          fornecedor?: string
           id?: string
           nome?: string
           ordem?: number

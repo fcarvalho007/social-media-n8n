@@ -547,6 +547,13 @@
       "when": 1797348518219,
       "tag": "0077_md_envios_registo",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797599278875,
+      "tag": "0078_nl_egoi_listas_fornecedor",
+      "breakpoints": true
     }
   ]
 }
