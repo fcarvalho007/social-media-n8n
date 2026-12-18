@@ -338,6 +338,10 @@ Deno.serve(async (req) => {
     if (!cronAutorizado(req)) return json({ ok: false, mensagem: "Não autorizado" }, 401);
     // Automations stay disabled until migration and keys are validated (explicit switch).
     if (Deno.env.get("NL_CRON_ACTIVO") !== "1") return json({ ok: false, mensagem: "Automatismos inactivos" }, 423);
+    // Cutover barrier: scheduled sends stop here, before any order is claimed or dispatched. Ships off.
+    if (nome === "enviar-agendados" && Deno.env.get("NL_NEWSLETTER_EGOI_SUSPENSA") === "1") {
+      return json({ ok: false, mensagem: "Envio da newsletter pela E-goi suspenso para manutenção. Nenhum envio agendado foi executado.", code: "NL_NEWSLETTER_EGOI_SUSPENSA" }, 423);
+    }
     // The ported handler still checks the origin's apikey header; it is satisfied only after our own check.
     const h = new Headers(req.headers);
     h.set("apikey", Deno.env.get("SUPABASE_ANON_KEY") ?? "");

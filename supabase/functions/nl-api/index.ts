@@ -14,6 +14,18 @@ const cors = {
 const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b ?? null), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 
+// Cutover barrier: while NL_NEWSLETTER_EGOI_SUSPENSA is exactly "1", the manual operations that create,
+// update, send or queue E-goi campaigns stop here, before any server function runs. Ships off.
+const EGOI_SUSPENSA = "NL_NEWSLETTER_EGOI_SUSPENSA";
+const OPS_ESCRITA_EGOI = new Set([
+  "envio:sincronizarRascunhoFn",
+  "envio:prepararEnvioFn",
+  "envio:dispararEgoiFn",
+  "envio:dispararListaFn",
+  "envio:repetirListaFn",
+  "envio:agendarEnvioFn",
+  "envio:enviarSegundoPlanoFn",
+]);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -43,6 +55,9 @@ Deno.serve(async (req) => {
   }
   // External actions need the confirmation token for THIS operation, set only after the UI dialog.
   if (op.nivel === "externa" && body?.confirmar !== id) return json({ error: "Confirmação explícita em falta", confirmar: op.confirmar }, 428);
+  if (OPS_ESCRITA_EGOI.has(id) && Deno.env.get(EGOI_SUSPENSA) === "1") {
+    return json({ error: "Envio da newsletter pela E-goi suspenso para manutenção. Nenhuma campanha foi criada, alterada, enviada ou agendada.", code: EGOI_SUSPENSA }, 423);
+  }
 
   try {
     const out = await requestStore.run(req, () => runServerFn(fn, body?.data ?? null));
