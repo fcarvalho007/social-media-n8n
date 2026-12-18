@@ -84,6 +84,16 @@ async function parseErro(r: Response, prefixo: string): Promise<EgoiErro> {
   };
 }
 
+/**
+ * Cutover switch, read on every call: with NL_NEWSLETTER_EGOI_SUSPENSA exactly "1", no campaign is
+ * created, updated or sent (prepared campaigns reused by a retry or the scheduler included).
+ * Checked before any fetch; status lookups (GET) are not affected.
+ */
+function escritaSuspensa(): EgoiErro | null {
+  if (Deno.env.get("NL_NEWSLETTER_EGOI_SUSPENSA") !== "1") return null;
+  return { ok: false, status: 503, mensagem: "Envio da newsletter pela E-goi suspenso para manutenção (NL_NEWSLETTER_EGOI_SUSPENSA). Nenhuma campanha foi criada, alterada ou enviada; repete depois de a suspensão ser levantada." };
+}
+
 /** POST /campaigns/email — cria os metadados e envia o HTML no mesmo pedido. Devolve o campaign_hash. */
 export async function criarCampanha(cfg: EgoiConfig, opts: {
   listaId: string;
@@ -92,6 +102,8 @@ export async function criarCampanha(cfg: EgoiConfig, opts: {
   senderId: string;
   html: string;
 }): Promise<OkCriacao | EgoiErro> {
+  const suspensa = escritaSuspensa();
+  if (suspensa) return suspensa;
   if (!opts.html || !opts.html.trim()) {
     return { ok: false, status: 400, mensagem: "HTML da newsletter não foi gerado — verifica se a edição tem conteúdo" };
   }
@@ -124,6 +136,8 @@ export async function patchCampanha(cfg: EgoiConfig, hash: string, opts: {
   senderId?: string;
   html?: string;
 }): Promise<OkVoid | EgoiErro> {
+  const suspensa = escritaSuspensa();
+  if (suspensa) return suspensa;
   const payload: Record<string, unknown> = {};
   if (opts.internalName) payload.internal_name = opts.internalName;
   if (opts.subject) payload.subject = opts.subject;
@@ -146,6 +160,8 @@ export async function patchCampanha(cfg: EgoiConfig, hash: string, opts: {
 
 /** POST /campaigns/email/{hash}/actions/send — dispara. */
 export async function disparaCampanha(cfg: EgoiConfig, hash: string, listaId: string): Promise<OkVoid | EgoiErro> {
+  const suspensa = escritaSuspensa();
+  if (suspensa) return suspensa;
   const r = await fetch(`${BASE}/campaigns/email/${hash}/actions/send`, {
     method: "POST",
     headers: headers(cfg.apiKey),
