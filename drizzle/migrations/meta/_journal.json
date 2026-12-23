@@ -568,6 +568,13 @@
       "when": 1797601983561,
       "tag": "0080_hub_newsletter_corte_20261218_remover",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1798028063701,
+      "tag": "0081_hub_corte_levantar_modo_leitura",
+      "breakpoints": true
     }
   ]
 }
